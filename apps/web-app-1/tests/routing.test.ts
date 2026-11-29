@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  stripInternalHeaders,
   isAgentPath,
   agentTargetPath,
   isSignoutPath,
@@ -66,5 +67,15 @@ describe('buildSignoutResponse', () => {
     expect(res.headers.get('Location')).toContain(
       'https://example-team.cloudflareaccess.com/cdn-cgi/access/logout',
     );
+  });
+});
+
+describe('stripInternalHeaders', () => {
+  it('removes x-internal-token so a public caller can never supply it', () => {
+    const h = new Headers({ 'x-internal-token': 'forged', 'cf-access-jwt-assertion': 'jwt', traceparent: 'tp' });
+    stripInternalHeaders(h);
+    expect(h.has('x-internal-token')).toBe(false);
+    expect(h.get('cf-access-jwt-assertion')).toBe('jwt');
+    expect(h.get('traceparent')).toBe('tp');
   });
 });

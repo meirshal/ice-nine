@@ -58,3 +58,16 @@ export function buildSignoutResponse(cfAccessTeam: string, origin: string): Resp
     },
   });
 }
+
+/**
+ * Headers only internal Workers may set. agent-1 admits cron-triggered
+ * workflow runs on `x-internal-token` alone, so the public front door must
+ * never let a caller supply it.
+ */
+export const INTERNAL_ONLY_HEADERS = ['x-internal-token'] as const;
+
+/** Remove internal-only headers from a request about to be proxied. */
+export function stripInternalHeaders(headers: Headers): Headers {
+  for (const name of INTERNAL_ONLY_HEADERS) headers.delete(name);
+  return headers;
+}

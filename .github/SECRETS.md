@@ -70,6 +70,7 @@ GitHub Variables and are not sensitive.
 |---|---|---|---|
 | `ANTHROPIC_API_KEY` | deploy.yml (uploaded to agent-1 Worker via `wrangler secret put`) | repo | **Required**. Consumed by `apps/agent-1` for Flue's `anthropic/claude-sonnet-4-6` model AND by the `WebFetch` tool's Haiku extraction call from `@ice-nine/agent-tools`. Same secret as the one used by the Claude bot workflows — set once at repo scope. `OPENAI_API_KEY` is no longer used (the `AGENT_PROVIDER` toggle was dropped in the Flue migration; Anthropic is the only provider this iteration). |
 | `BRAVE_SEARCH_API_KEY` | deploy.yml (uploaded to agent-1 Worker via `wrangler secret put`) | repo | **Optional**. When set, the chat agent's `WebSearch` tool (from `@ice-nine/agent-tools`) hits Brave Search at `https://api.search.brave.com/res/v1/web/search`. If unset, the chat agent simply runs without `WebSearch` in its tool palette. Sign up at <https://api.search.brave.com/>. Forkers wanting Tavily/Exa/etc. copy `packages/agent-tools/src/tools/web-search.ts` and change the fetch call. |
+| `INTERNAL_TRIGGER_TOKEN` | deploy.yml (uploaded to worker-app-1 AND agent-1 by `sdlc deploy`) | repo | **Optional, needed for cron-triggered workflows.** Any long random string (`openssl rand -hex 32`, piped into `gh secret set INTERNAL_TRIGGER_TOKEN`). worker-app-1 sends it so agent-1's workflow gate admits the cron relay, which has no CF Access JWT. Unset: the daily `periodic-summary` tick is skipped with a warning. |
 
 ## Coralogix (observability)
 

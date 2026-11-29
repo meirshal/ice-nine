@@ -90,3 +90,28 @@ export async function verifyAccess(
     return null;
   }
 }
+
+/**
+ * Header carrying the shared internal-trigger token. Only Workers that hold
+ * the `INTERNAL_TRIGGER_TOKEN` secret send it (worker-app-1's cron relay);
+ * the public front door (web-app-1) strips it from every inbound request
+ * before proxying, so it can never be supplied from outside.
+ */
+export const INTERNAL_TOKEN_HEADER = 'x-internal-token';
+
+/**
+ * True when `request` carries the internal-trigger token and it matches
+ * `expected`. Always false when no token is configured — an unset secret
+ * must never turn into "anyone may call". Constant-time comparison.
+ */
+export function verifyInternalToken(request: Request, expected: string | undefined): boolean {
+  if (!expected) return false;
+  const given = request.headers.get(INTERNAL_TOKEN_HEADER);
+  if (!given) return false;
+  const a = new TextEncoder().encode(given);
+  const b = new TextEncoder().encode(expected);
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i]! ^ b[i]!;
+  return diff === 0;
+}

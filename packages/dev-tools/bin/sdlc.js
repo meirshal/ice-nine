@@ -86,9 +86,9 @@ var PREBUILD_APPS = /* @__PURE__ */ new Set(["web-app-1"]);
 var APP_SECRETS = {
   "api-app-1": ["CORALOGIX_SEND_DATA_KEY"],
   "web-app-1": ["CORALOGIX_SEND_DATA_KEY"],
-  "worker-app-1": ["CORALOGIX_SEND_DATA_KEY"],
+  "worker-app-1": ["CORALOGIX_SEND_DATA_KEY", "INTERNAL_TRIGGER_TOKEN"],
   scheduler: ["CORALOGIX_SEND_DATA_KEY"],
-  "agent-1": ["ANTHROPIC_API_KEY", "BRAVE_SEARCH_API_KEY", "CORALOGIX_SEND_DATA_KEY"]
+  "agent-1": ["ANTHROPIC_API_KEY", "BRAVE_SEARCH_API_KEY", "CORALOGIX_SEND_DATA_KEY", "INTERNAL_TRIGGER_TOKEN"]
 };
 async function putWorkerSecrets(app, workerName, cwd) {
   for (const name of APP_SECRETS[app] ?? []) {

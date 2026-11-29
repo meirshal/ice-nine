@@ -75,6 +75,13 @@ export interface Env {
 
   // Observability secret — telemetry export is disabled unless set.
   CORALOGIX_SEND_DATA_KEY?: string;
+
+  /**
+   * Shared secret sent to agent-1 so cron-triggered workflows pass its auth
+   * gate (the relay has no user, hence no CF Access JWT). Must equal agent-1's
+   * INTERNAL_TRIGGER_TOKEN. Unset = cron-triggered workflows are skipped.
+   */
+  INTERNAL_TRIGGER_TOKEN?: string;
 }
 
 /**

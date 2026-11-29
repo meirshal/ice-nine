@@ -285,6 +285,8 @@ jobs:
       - uses: ./.github/actions/wrangler-deploy-app
         env:
           CORALOGIX_SEND_DATA_KEY: ${{ env.CORALOGIX_SEND_DATA_KEY }}
+          # uploaded by `sdlc deploy` via APP_SECRETS (empty values skipped)
+          INTERNAL_TRIGGER_TOKEN: ${{ secrets.INTERNAL_TRIGGER_TOKEN }}
         with:
           app: worker-app-1
           env: ${{ inputs.environment }}
@@ -376,6 +378,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
           CORALOGIX_SEND_DATA_KEY: ${{ env.CORALOGIX_SEND_DATA_KEY }}
+          INTERNAL_TRIGGER_TOKEN: ${{ secrets.INTERNAL_TRIGGER_TOKEN }}
         with:
           app: agent-1
           env: ${{ inputs.environment }}

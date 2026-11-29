@@ -8,8 +8,9 @@ onto MAIN_QUEUE for the worker-app-1 consumer to execute.
 
 | Cron expression | Job type | Notes |
 |---|---|---|
-| 0 9 * * * | daily-report | runs 09:00 UTC every day |
-| */30 * * * * | cleanup-stale-uploads | runs every 30 minutes |
+| 0 9 * * * | agent-workflow-tick | 09:00 UTC daily — runs agent-1's `periodic-summary` workflow via worker-app-1 (needs `INTERNAL_TRIGGER_TOKEN`) |
+| */5 * * * * | metrics-tick | queue backlog gauges (no enqueue) |
+| 30 5 * * * | cost-collect | daily cost gauges (no-op without `CF_ANALYTICS_TOKEN`) |
 
 ## Layout
 
@@ -18,8 +19,9 @@ onto MAIN_QUEUE for the worker-app-1 consumer to execute.
       env.ts                      # Env type
       cron-jobs/
         index.ts                  # cronJobs Map
-        daily-report.ts
-        cleanup-stale-uploads.ts
+        agent-workflow-tick.ts
+        metrics-tick.ts
+        cost-collect.ts
     tests/scheduler.test.ts
     wrangler.jsonc
 

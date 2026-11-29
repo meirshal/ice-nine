@@ -63,7 +63,7 @@ import {
   getShellSandbox,
   hydrateFromBucket,
 } from '../connectors/cloudflare-shell';
-import { verifyAccess } from '../lib/access';
+import { verifyAccess, verifyInternalToken } from '../lib/access';
 import type { Env } from '../env';
 
 /**
@@ -99,13 +99,15 @@ export interface PeriodicSummaryOutput {
  * the front-door proxy both forward the caller's CF Access JWT, so we verify
  * it here and 401 when it's missing / invalid.
  *
- * There is no internal-token path today — the cron relay reuses the same CF
- * Access JWT surface — so JWT verification is the only admission check. A
- * follow-up could add an `x-internal-token` header (minted by the scheduler,
- * stripped by web-app-1) to lock the route down to the cron path only.
+ * The cron relay has no user, so it can't carry a JWT. Instead worker-app-1
+ * sends the shared `INTERNAL_TRIGGER_TOKEN` in the `x-internal-token` header,
+ * which web-app-1 strips from every public request — so it can only come
+ * from a Worker that holds the secret.
  */
 export const route: WorkflowRouteHandler = async (c, next) => {
-  const payload = await verifyAccess(c.req.raw, c.env as Env);
+  const env = c.env as Env;
+  if (verifyInternalToken(c.req.raw, env.INTERNAL_TRIGGER_TOKEN)) return next();
+  const payload = await verifyAccess(c.req.raw, env);
   if (!payload) {
     return c.json({ error: 'unauthorized' }, 401);
   }

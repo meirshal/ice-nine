@@ -281,9 +281,7 @@ Producers: api-app-1 (`POST /workflow/dispatch`), scheduler (cron ticks), worker
 
 | Cron | Handler | Chain |
 | --- | --- | --- |
-| `0 9 * * *` | `daily-report` | enqueues `daily-report` → **no worker-app-1 handler — dropped** ([§15](#15-known-gaps--stale-doc-notes)) |
-| `0 9 * * *` | `agent-workflow-tick` | → queue → worker-app-1 → agent-1 `periodic-summary` ✅ end-to-end |
-| `*/30 * * * *` | `cleanup-stale-uploads` | enqueues `cleanup-stale-uploads` → **no handler — dropped** ([§15](#15-known-gaps--stale-doc-notes)) |
+| `0 9 * * *` | `agent-workflow-tick` | → queue → worker-app-1 → agent-1 `periodic-summary`, admitted by the shared `INTERNAL_TRIGGER_TOKEN` (skipped with a warning when unset) |
 | `*/5 * * * *` | `metrics-tick` | no enqueue — reads `MAIN_QUEUE`/`MAIN_QUEUE_DLQ` `.metrics()` → `queue.backlog.*` gauges |
 
 Previews set `triggers.crons: []` and `BYPASS_CRONS=true`; the scheduler also short-circuits when `INFR_ENV` starts with `preview-`. Every tick emits a `cron.heartbeat` gauge (feeds the missed-cron alert).
@@ -523,10 +521,8 @@ Composite actions: `setup` (pnpm 9 / Node 22 / Prisma generate), `pulumi-login` 
 
 Verified at snapshot (`0d04cff`); fix or ignore knowingly. Two findings from this survey were fixed alongside it: the api-app-1 staging/production worker names (were `ice-nine-uploads-*`, breaking web-app-1's `API` binding targets) and the stale infra docs (Access groups that no longer exist; "previews fork from dev" — they fork from staging). Still open:
 
-1. **Two dead cron chains**: `daily-report` (09:00) and `cleanup-stale-uploads` (every 30 min) enqueue message types worker-app-1 has no job for — the consumer acks and drops them as unknown types. Only `agent-workflow-tick` completes end-to-end.
-2. **Cron-relayed workflows 401**: the queue path carries no CF Access JWT, so `periodic-summary`'s cron trigger dies at `verifyAccess` until an internal-token path exists.
-3. **Worker-name suffix inconsistency**: production suffixes are `-prod` for web-app-1/agent-1/api-app-1 but `-production` for worker-app-1/scheduler (derived from the env key).
-4. **Coralogix caveats**: alert PromQL metric/label names are unverified against live data; no notification group is wired (alerts are UI-only); `sdlc preview refresh` does not re-provision the telemetry key (only `preview create` does); the GenAI dashboard cannot be Pulumi-applied (bridged-provider dead end) and lives out-of-band via the `cx` CLI.
+1. **Worker-name suffix inconsistency**: the hand-written production blocks in `wrangler.jsonc` use `-prod`, while CI deploys regenerate every env block from `__preview_template` with the env key as the suffix (`-production`). CI is self-consistent; it only matters for a manual first deploy.
+2. **Coralogix caveats**: alert PromQL metric/label names are unverified against live data; no notification group is wired (alerts are UI-only); `sdlc preview refresh` does not re-provision the telemetry key (only `preview create` does); the GenAI dashboard cannot be Pulumi-applied (bridged-provider dead end) and lives out-of-band via the `cx` CLI.
 
 ---
 

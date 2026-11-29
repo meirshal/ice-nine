@@ -90,6 +90,44 @@ describe('periodic-summary workflow exports', () => {
   });
 });
 
+describe('periodic-summary route gate', () => {
+  // Minimal Hono-context stub: the gate only reads c.req.raw / c.env and
+  // answers with c.json.
+  function call(headers: Record<string, string>, env: Partial<Env>) {
+    let nextCalled = false;
+    const c = {
+      req: { raw: new Request('http://localhost/agent/workflows/periodic-summary', { method: 'POST', headers }) },
+      env: { CF_ACCESS_TEAM: 'example-team', CF_ACCESS_AUD: 'aud', ...env },
+      json: (body: unknown, status: number) => new Response(JSON.stringify(body), { status }),
+    };
+    const result = (route as unknown as (c: unknown, next: () => Promise<void>) => Promise<Response | void>)(
+      c,
+      async () => {
+        nextCalled = true;
+      },
+    );
+    return result.then((res) => ({ res, nextCalled }));
+  }
+
+  it('admits the cron relay when x-internal-token matches INTERNAL_TRIGGER_TOKEN', async () => {
+    const { res, nextCalled } = await call({ 'x-internal-token': 'tok' }, { INTERNAL_TRIGGER_TOKEN: 'tok' });
+    expect(nextCalled).toBe(true);
+    expect(res).toBeUndefined();
+  });
+
+  it('401s a wrong token (no JWT to fall back on)', async () => {
+    const { res, nextCalled } = await call({ 'x-internal-token': 'nope' }, { INTERNAL_TRIGGER_TOKEN: 'tok' });
+    expect(nextCalled).toBe(false);
+    expect((res as Response).status).toBe(401);
+  });
+
+  it('401s when no token is configured, even if the caller sends one', async () => {
+    const { res, nextCalled } = await call({ 'x-internal-token': '' }, {});
+    expect(nextCalled).toBe(false);
+    expect((res as Response).status).toBe(401);
+  });
+});
+
 describe('periodic-summary run()', () => {
   it('returns the expected shape for a cron-triggered run', async () => {
     const ctx = makeCtx({ trigger: 'cron', payload: { source: 'scheduler' } });

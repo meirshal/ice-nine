@@ -30,6 +30,15 @@ export const agentWorkflowTick = defineJob({
   type: 'agent-workflow-tick',
   schema: agentWorkflowTickSchema,
   handler: async ({ payload, env }) => {
+    // Without the shared token agent-1 would 401 every attempt and the message
+    // would retry into the DLQ daily. Ack and say why instead.
+    if (!env.INTERNAL_TRIGGER_TOKEN) {
+      logger.warn('agent-workflow-tick: INTERNAL_TRIGGER_TOKEN is not set — skipping', {
+        data: { workflow: payload.workflow, cron: payload.cron },
+      });
+      return;
+    }
+
     // A service binding ignores the hostname, but `flue dev` (Vite) rejects
     // unknown Host headers with a 403 — `localhost` works in both places.
     const url = `http://localhost/agent/workflows/${payload.workflow}`;
@@ -43,7 +52,11 @@ export const agentWorkflowTick = defineJob({
 
     const res = await env.AGENT_1.fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        // Checked by agent-1's verifyInternalToken (@ice-nine/feedback-runtime).
+        'x-internal-token': env.INTERNAL_TRIGGER_TOKEN,
+      },
       body: JSON.stringify(payload.input ?? {}),
     });
 

@@ -18,7 +18,12 @@
  * agent-1's principal key from `sub` and binding a chat DO instance id to it
  * — genuinely app-specific.
  */
-export { verifyAccess, extractToken } from '@ice-nine/feedback-runtime';
+export {
+  verifyAccess,
+  extractToken,
+  verifyInternalToken,
+  INTERNAL_TOKEN_HEADER,
+} from '@ice-nine/feedback-runtime';
 
 /**
  * Derive a stable, URL-safe principal key from a verified CF Access `sub`.

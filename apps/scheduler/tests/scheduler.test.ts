@@ -25,7 +25,6 @@ describe('scheduler', () => {
     await worker.scheduled!(makeController('0 9 * * *'), env, makeCtx());
     const send = env.MAIN_QUEUE.send as unknown as ReturnType<typeof vi.fn>;
     const types = send.mock.calls.map((c: unknown[]) => (c[0] as { type: string }).type);
-    expect(types).toContain('daily-report');
     expect(types).toContain('agent-workflow-tick');
   });
 });

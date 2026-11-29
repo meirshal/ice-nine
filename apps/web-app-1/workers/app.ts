@@ -6,6 +6,7 @@ import {
   agentTargetPath,
   isSignoutPath,
   buildSignoutResponse,
+  stripInternalHeaders,
 } from './routing';
 
 // Augment React Router's AppLoadContext so loaders/actions can access bindings.
@@ -56,6 +57,7 @@ export default {
         }
         const target = new URL(agentTargetPath(url), url.origin);
         const proxiedRequest = new Request(target.toString(), request);
+        stripInternalHeaders(proxiedRequest.headers);
         const tp = currentTraceparent();
         if (tp) proxiedRequest.headers.set('traceparent', tp);
         return env.AGENT_1.fetch(proxiedRequest);

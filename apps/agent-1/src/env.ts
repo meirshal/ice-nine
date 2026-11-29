@@ -60,6 +60,12 @@ export interface Env {
   // ---- secrets (string at runtime) ----
   /** Required: Anthropic API key for the chat agent's default model. */
   ANTHROPIC_API_KEY: string;
+  /**
+   * Shared secret that lets worker-app-1's cron relay start workflows
+   * without a CF Access JWT (see `verifyInternalToken`). Optional: unset means
+   * only Access-authenticated callers are admitted.
+   */
+  INTERNAL_TRIGGER_TOKEN?: string;
   /** Optional — when set, the WebSearch tool is wired into the chat agent. */
   BRAVE_SEARCH_API_KEY?: string;
   /** Observability secret — telemetry export is disabled unless set. */

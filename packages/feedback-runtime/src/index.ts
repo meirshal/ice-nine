@@ -1,4 +1,10 @@
-export { verifyAccess, extractToken, type AccessEnv } from './access';
+export {
+  verifyAccess,
+  extractToken,
+  verifyInternalToken,
+  INTERNAL_TOKEN_HEADER,
+  type AccessEnv,
+} from './access';
 export {
   registerArchiveObserver,
   archiveReducer,

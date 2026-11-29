@@ -39,9 +39,9 @@ const PREBUILD_APPS: ReadonlySet<string> = new Set(['web-app-1']);
 const APP_SECRETS: Readonly<Record<string, readonly string[]>> = {
   'api-app-1': ['CORALOGIX_SEND_DATA_KEY'],
   'web-app-1': ['CORALOGIX_SEND_DATA_KEY'],
-  'worker-app-1': ['CORALOGIX_SEND_DATA_KEY'],
+  'worker-app-1': ['CORALOGIX_SEND_DATA_KEY', 'INTERNAL_TRIGGER_TOKEN'],
   scheduler: ['CORALOGIX_SEND_DATA_KEY'],
-  'agent-1': ['ANTHROPIC_API_KEY', 'BRAVE_SEARCH_API_KEY', 'CORALOGIX_SEND_DATA_KEY'],
+  'agent-1': ['ANTHROPIC_API_KEY', 'BRAVE_SEARCH_API_KEY', 'CORALOGIX_SEND_DATA_KEY', 'INTERNAL_TRIGGER_TOKEN'],
 };
 
 export async function putWorkerSecrets(app: AppName, workerName: string, cwd: string): Promise<void> {

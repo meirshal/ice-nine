@@ -299,6 +299,7 @@ Optional: `BRAVE_SEARCH_API_KEY` (enables the agent's WebSearch tool).
 | `ANTHROPIC_API_KEY` | provisioned onto agent-1 in deploys/previews |
 | `DESCOPE_PROJECT_ID`, `DESCOPE_MANAGEMENT_KEY` | global stack in CI deploys |
 | `BRAVE_SEARCH_API_KEY` *(optional)*, `SLACK_TOKEN` *(optional)* | agent WebSearch; failure notifications |
+| `INTERNAL_TRIGGER_TOKEN` *(optional)* | lets the daily cron start agent-1's `periodic-summary` workflow (`openssl rand -hex 32 \| gh secret set INTERNAL_TRIGGER_TOKEN`) |
 | `GH_APP_ID`, `GH_APP_PRIVATE_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `LINEAR_API_KEY` *(optional)* | the [overnight loop](#the-overnight-loop) and the other Claude bot workflows |
 
 With these set, opening a PR provisions a full preview environment and comments its URL; `deploy.yml` handles env deploys. The full list, with which workflow uses each secret, is in [`.github/SECRETS.md`](./.github/SECRETS.md).
