@@ -1340,7 +1340,6 @@ function registerDeployCommand(program2) {
 // src/commands/evals-seed.ts
 import { readFileSync, readdirSync } from "node:fs";
 import { join as join2 } from "node:path";
-import { PrismaClient } from "@prisma/client";
 
 // ../feedback/src/episode.ts
 import { z } from "zod";
@@ -1469,7 +1468,8 @@ function validateFixture(file, fixture) {
 }
 async function evalsSeed(opts) {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
-  const prisma = new PrismaClient();
+  const { PrismaClient: Client } = await import("@prisma/client");
+  const prisma = new Client();
   try {
     for (const file of readdirSync(opts.fixtures).filter((f) => f.endsWith(".json"))) {
       const raw = JSON.parse(readFileSync(join2(opts.fixtures, file), "utf8"));

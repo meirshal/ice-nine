@@ -19,7 +19,7 @@
 import { Command } from 'commander';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { episodeInputSchema, normalizeEpisodeInput, seedGoldenFixtures, type GoldenFixtureFile } from '@ice-nine/feedback';
 import { logger } from '../lib/logger.js';
 
@@ -47,7 +47,11 @@ export function validateFixture(file: string, fixture: GoldenFixtureFile): Golde
 
 export async function evalsSeed(opts: { fixtures: string }): Promise<void> {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
-  const prisma = new PrismaClient();
+  // Loaded lazily: the generated Prisma client only exists after
+  // `prisma generate`, and importing it at module scope made EVERY sdlc
+  // command (bootstrap included) crash on a fresh clone.
+  const { PrismaClient: Client } = await import('@prisma/client');
+  const prisma: PrismaClient = new Client();
   try {
     for (const file of readdirSync(opts.fixtures).filter((f) => f.endsWith('.json'))) {
       const raw = JSON.parse(readFileSync(join(opts.fixtures, file), 'utf8')) as GoldenFixtureFile;
