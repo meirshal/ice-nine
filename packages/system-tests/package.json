@@ -1,0 +1,19 @@
+{
+  "name": "@ice-nine/system-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Playwright end-to-end system tests with Descope test authentication.",
+  "scripts": {
+    "test": "node -e \"if(!process.env.APP_URL){console.log('[system-tests] skipping: APP_URL not set (set APP_URL to run against a deployed env or local dev stack)');process.exit(0)}else{process.exit(1)}\" || playwright test",
+    "test:ci": "playwright test",
+    "postinstall": "[ -n \"$PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD\" ] || playwright install chromium"
+  },
+  "dependencies": {
+    "@descope/node-sdk": "^1.9.1",
+    "@playwright/test": "^1.65.1",
+    "playwright": "^1.65.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0"
+  }
+}

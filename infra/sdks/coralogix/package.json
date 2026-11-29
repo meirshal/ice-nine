@@ -1,0 +1,27 @@
+{
+    "name": "@pulumi/coralogix",
+    "version": "3.7.0",
+    "description": "A Pulumi provider dynamically bridged from coralogix.",
+    "repository": "https://github.com/coralogix/terraform-provider-coralogix",
+    "main": "bin/index.js",
+    "scripts": {
+        "build": "tsc",
+        "postinstall": "node ./scripts/postinstall.js"
+    },
+    "dependencies": {
+        "@pulumi/pulumi": "^3.142.0",
+        "@types/node": "^20",
+        "async-mutex": "^0.5.0",
+        "typescript": "^4.7.0"
+    },
+    "pulumi": {
+        "resource": true,
+        "name": "terraform-provider",
+        "version": "1.2.0",
+        "parameterization": {
+            "name": "coralogix",
+            "version": "3.7.0",
+            "value": "eyJyZW1vdGUiOnsidXJsIjoicmVnaXN0cnkub3BlbnRvZnUub3JnL2NvcmFsb2dpeC9jb3JhbG9naXgiLCJ2ZXJzaW9uIjoiMy43LjAifX0="
+        }
+    }
+}

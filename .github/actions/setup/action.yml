@@ -1,0 +1,60 @@
+name: Setup Toolchain
+description: >
+  Sets up pnpm, Node.js 22, and installs workspace dependencies with the
+  pnpm cache enabled. Intentionally minimal — no AWS auth, no cloud
+  credentials. Use this in every workflow that needs the JS/TS toolchain.
+
+inputs:
+  node-version:
+    description: 'Node.js version to install'
+    required: false
+    default: '22'
+  pnpm-version:
+    description: 'pnpm version to install'
+    required: false
+    default: '9.15.4'
+  install:
+    description: 'If "true", run pnpm install --frozen-lockfile'
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      with:
+        version: ${{ inputs.pnpm-version }}
+
+    - name: Setup Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: 'pnpm'
+
+    - name: Install system libraries for native modules
+      if: runner.os == 'Linux'
+      shell: bash
+      # node-liblzma (transitive: @flue/runtime -> just-bash) compiles against
+      # the system liblzma via pkg-config; GitHub runners don't ship the dev
+      # headers. Without this, cloudflare/wrangler-action's own install step
+      # fails hard on the gyp build (pnpm install merely warns).
+      run: sudo apt-get install -y -qq liblzma-dev
+
+    - name: Install dependencies
+      if: inputs.install == 'true'
+      shell: bash
+      # Browser downloads are skipped here on purpose. A browser binary is
+      # tied to the runner's OS image, so downloading one during every
+      # install made every workflow depend on Playwright supporting the
+      # current `ubuntu-latest` (live-caught: the 26.04 image rollout failed
+      # all scheduled workflows at this step). run-system-tests.yml installs
+      # its browser explicitly.
+      run: PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm install --frozen-lockfile
+
+    - name: Generate Prisma client + build database package
+      if: inputs.install == 'true'
+      shell: bash
+      run: |
+        pnpm --filter @ice-nine/database generate
+        pnpm --filter @ice-nine/database build

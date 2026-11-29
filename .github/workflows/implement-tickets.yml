@@ -1,0 +1,265 @@
+name: Implement Tickets
+
+# The overnight loop: every Linear ticket in the "Ready for Claude" state is
+# implemented by an agent, opened as a PR, reviewed by a second agent pass,
+# and — because the PR is opened with the GitHub App token — given its own
+# preview environment by pull_request.yml. In the morning each ticket carries
+# a PR link and a running preview URL.
+#
+# Queue a ticket: move it to "Ready for Claude" in Linear.
+# Follow up on a PR: comment `@claude <instruction>` (claude-pr-comment.yml).
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_tickets:
+        description: 'Max tickets to process'
+        default: '5'
+      dry_run:
+        description: 'Dry run (fetch only, no implementation)'
+        type: boolean
+        default: false
+  schedule:
+    - cron: '0 0 * * *' # Every night at midnight UTC
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  fetch-tickets:
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.gate.outputs.configured }}
+      tickets: ${{ steps.fetch.outputs.tickets }}
+      count: ${{ steps.fetch.outputs.count }}
+    steps:
+      # All three are REQUIRED for a real run. Until they are provisioned
+      # (see .github/SECRETS.md) skip with a warning instead of going red —
+      # or, worse, green — every night:
+      #   - the GitHub App, because PRs opened with the built-in GITHUB_TOKEN
+      #     never trigger pull_request.yml, so they would get no preview
+      #     environment and no required checks;
+      #   - the Claude Code token that runs the agent;
+      #   - the Linear key that reads the queue and reports back.
+      - name: Check required configuration
+        id: gate
+        env:
+          HAS_APP: ${{ secrets.GH_APP_ID != '' && secrets.GH_APP_PRIVATE_KEY != '' }}
+          HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_LINEAR: ${{ secrets.LINEAR_API_KEY != '' }}
+        run: |
+          if [ "$HAS_APP" = "true" ] && [ "$HAS_CLAUDE" = "true" ] && [ "$HAS_LINEAR" = "true" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            [ "$HAS_APP" != "true" ] && echo "::warning::GH_APP_ID / GH_APP_PRIVATE_KEY are not set — skipping. Provision the GitHub App per .github/SECRETS.md."
+            [ "$HAS_CLAUDE" != "true" ] && echo "::warning::CLAUDE_CODE_OAUTH_TOKEN is not set — skipping. Generate one with 'claude setup-token' and add it as a repo secret."
+            [ "$HAS_LINEAR" != "true" ] && echo "::warning::LINEAR_API_KEY is not set — skipping. Without it there is no ticket queue to read."
+            exit 0
+          fi
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        if: steps.gate.outputs.configured == 'true'
+      - uses: ./.github/actions/setup
+        if: steps.gate.outputs.configured == 'true'
+
+      - id: fetch
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          # Optional repo variable. Unset = every team in the workspace.
+          LINEAR_TEAM_ID: ${{ vars.LINEAR_TEAM_ID }}
+          MAX_TICKETS: ${{ inputs.max_tickets || '5' }}
+        # pipefail + the jq type check are load-bearing: without them a failed
+        # fetch yields an empty string, the matrix job is skipped, and the run
+        # reports success having done nothing (this is how the workflow stayed
+        # green for months with no Linear key).
+        run: |
+          set -euo pipefail
+          TICKETS=$(node packages/dev-tools/bin/sdlc.js fetch-claude-tickets "$MAX_TICKETS" | tail -1)
+          if ! COUNT=$(jq -e 'if type == "array" then length else error("not an array") end' <<<"$TICKETS"); then
+            echo "::error::fetch-claude-tickets did not return a JSON array: $TICKETS"
+            exit 1
+          fi
+          echo "Tickets ($COUNT): $TICKETS"
+          {
+            echo "tickets<<TICKETS_EOF"
+            echo "$TICKETS"
+            echo "TICKETS_EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+
+  implement-ticket:
+    needs: fetch-tickets
+    if: >
+      needs.fetch-tickets.outputs.configured == 'true' &&
+      needs.fetch-tickets.outputs.count != '0' &&
+      inputs.dry_run != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        ticket: ${{ fromJson(needs.fetch-tickets.outputs.tickets) }}
+
+    steps:
+      - name: Generate GitHub App Token
+        id: app-token
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
+        with:
+          app-id: ${{ secrets.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      # Commits are authored by the App's bot user so they are attributable
+      # and distinguishable from human commits.
+      - name: Configure git identity
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          BOT_ID=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${BOT_ID}+${APP_SLUG}[bot]@users.noreply.github.com"
+
+      - uses: ./.github/actions/setup-claude
+        with:
+          linear-api-key: ${{ secrets.LINEAR_API_KEY }}
+
+      # Deliberately NOT the product's ANTHROPIC_API_KEY: CI Claude Code runs
+      # on a dedicated subscription token (`claude setup-token`), same as
+      # fix-security-alerts.yml.
+      #
+      # --verbose + stream-json captures the turn-by-turn transcript; without
+      # it a session that ends with no final message looks like a silent
+      # success. pipefail keeps claude's exit code authoritative.
+      - name: Implement ticket ${{ matrix.ticket.id }}
+        timeout-minutes: 75
+        env:
+          TICKET_ID: ${{ matrix.ticket.id }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+        run: |
+          set -o pipefail
+          claude -p --verbose --output-format stream-json --dangerously-skip-permissions \
+            "/implement_linear_ticket ${TICKET_ID}" \
+            | tee claude-implement.jsonl \
+            | jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="text") | .text'
+
+      # Second pass in a FRESH session: review the diff against the ticket,
+      # fix what is wrong, wait for the PR checks (which include the preview
+      # environment spin-up), and post the preview URL back to the ticket.
+      # Best-effort — a PR without this pass is still a reviewable PR.
+      - name: Review and fix PR for ${{ matrix.ticket.id }}
+        if: success()
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+        run: |
+          set -o pipefail
+          BRANCH=$(git branch --show-current)
+          if [ "$BRANCH" = "main" ] || [ -z "$BRANCH" ]; then
+            echo "Not on a feature branch (on '$BRANCH') — the ticket was reported as blocked; nothing to review."
+            exit 0
+          fi
+          PR_NUMBER=$(gh pr list --head "$BRANCH" --json number -q '.[0].number')
+          if [ -z "$PR_NUMBER" ]; then
+            echo "No PR found for branch $BRANCH, skipping review"
+            exit 0
+          fi
+          echo "Reviewing PR #${PR_NUMBER}"
+          claude -p --verbose --output-format stream-json --dangerously-skip-permissions \
+            "/review_and_fix_pr ${PR_NUMBER}" \
+            | tee claude-review.jsonl \
+            | jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="text") | .text'
+
+      - name: Upload run transcripts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: claude-run-${{ matrix.ticket.id }}
+          path: claude-*.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # The agent reports its own outcome on the ticket. This covers the case
+      # where it could not: a crash or a timeout. The ticket goes back to
+      # "Todo" so the next nightly run does not retry it blindly; a human
+      # re-queues it by moving it to "Ready for Claude".
+      - name: Fallback — notify Linear on crash/timeout
+        if: failure()
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          TICKET_ID: ${{ matrix.ticket.id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gql() {
+            curl -sS -X POST https://api.linear.app/graphql \
+              -H "Authorization: $LINEAR_API_KEY" \
+              -H "Content-Type: application/json" \
+              -d "$1"
+          }
+
+          # Resolve the issue and ITS team's workflow states by identifier —
+          # no hard-coded team key.
+          ISSUE=$(gql "$(jq -n --arg id "$TICKET_ID" '{
+            query: "query($id: String!) { issue(id: $id) { id team { states { nodes { id name } } } } }",
+            variables: { id: $id }
+          }')")
+          ISSUE_ID=$(jq -r '.data.issue.id // empty' <<<"$ISSUE")
+          if [ -z "$ISSUE_ID" ]; then
+            echo "::warning::Could not resolve Linear ticket $TICKET_ID"
+            exit 0
+          fi
+
+          TODO_STATE_ID=$(jq -r '[.data.issue.team.states.nodes[]? | select(.name == "Todo") | .id][0] // empty' <<<"$ISSUE")
+          if [ -n "$TODO_STATE_ID" ]; then
+            gql "$(jq -n --arg id "$ISSUE_ID" --arg state "$TODO_STATE_ID" '{
+              query: "mutation($id: String!, $state: String!) { issueUpdate(id: $id, input: { stateId: $state }) { success } }",
+              variables: { id: $id, state: $state }
+            }')" > /dev/null
+          else
+            echo "::warning::No 'Todo' state on the ticket's team — leaving the state unchanged"
+          fi
+
+          BODY=$(printf '**Claude Code CI crashed or timed out while implementing this ticket.**\n\nThe workflow did not complete normally, so the agent could not report here itself. A branch or PR may exist in a partial state.\n\n[View workflow run](%s)' "$RUN_URL")
+          gql "$(jq -n --arg id "$ISSUE_ID" --arg body "$BODY" '{
+            query: "mutation($id: String!, $body: String!) { commentCreate(input: { issueId: $id, body: $body }) { success } }",
+            variables: { id: $id, body: $body }
+          }')" > /dev/null
+          echo "Posted fallback comment to Linear ticket $TICKET_ID"
+
+  notify:
+    if: always()
+    needs: [fetch-tickets, implement-ticket]
+    runs-on: ubuntu-latest
+    env:
+      # `secrets` is not a valid context inside step-level `if` — map it here.
+      HAS_SLACK: ${{ secrets.SLACK_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/slack-notify
+        if: contains(needs.*.result, 'failure') && env.HAS_SLACK == 'true'
+        with:
+          status: failure
+          workflow_name: 'Implement Tickets'
+          slack_token: ${{ secrets.SLACK_TOKEN }}

@@ -1,0 +1,11 @@
+# Template config for preview stacks.
+#
+# The real per-PR stack name is `preview-pr-<N>` and CI sets prNumber/parentBranch from
+# workflow inputs. This file documents the expected keys.
+config:
+  ice-nine-preview:accountId: REPLACE_ME
+  ice-nine-preview:globalStackRef: organization/ice-nine-global/global
+  ice-nine-preview:envStackRef: organization/ice-nine-environment/staging
+  ice-nine-preview:neonProjectId: REPLACE_ME
+  ice-nine-preview:prNumber: '0'
+  ice-nine-preview:parentBranch: staging

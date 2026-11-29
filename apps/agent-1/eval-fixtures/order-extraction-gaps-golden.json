@@ -1,0 +1,45 @@
+{
+  "agentName": "order-extraction",
+  "name": "order-extraction-gaps-golden-v1",
+  "items": [
+    {
+      "input": {
+        "kind": "workflow",
+        "v": 2,
+        "workflow": "order-extraction",
+        "payload": {
+          "trigger": "http"
+        },
+        "model": "anthropic/claude-sonnet-4-6",
+        "workspaceSeed": {
+          "files": {
+            "/order-email.md": {
+              "text": "# Email — Bluefin Brewing Co. → PrintWorks\n\nFrom: sam.tuttle@bluefinbrewing.example\nTo: orders@printworks.example\nSubject: Order PW-2214 — spring campaign print run\n\nHi PrintWorks team,\n\nAttached is our formal order form (PW-2214) for the spring campaign.\nTwo changes since we filled that form in, so please treat this email as\nthe latest word:\n\n1. Bump the A2 event posters DOWN to 250 copies — the form still says 300.\n2. The tri-fold flyers should be MATT lamination, not gloss. Gloss clashed\n   with the brand refresh.\n\nOne heads-up: the artwork for the event posters is still with our designer.\nWe don't have final artwork dimensions or bleed yet — I'll send them over\nas soon as they land.\n\nEverything else is as per the attached form. We'd like delivery by the\nlast week of April.\n\nCheers,\nSam Tuttle\nMarketing, Bluefin Brewing Co.\n"
+            },
+            "/stock-list.md": {
+              "text": "# PrintWorks — Paper & Finish Reference Sheet\n\n## House paper stocks\n\n| Stock | Weight | Typical use |\n|-------|--------|-------------|\n| Uncoated bond | 90gsm | letterheads, economy flyers |\n| Poster paper | 115gsm | posters |\n| Gloss coated | 130gsm | leaflets |\n| Silk coated | 150gsm | flyers, folded leaflets |\n| Silk coated | 170gsm | brochures |\n| Matt board | 300gsm | menu cards, covers |\n| Gloss board | 350gsm | business cards, beer mats |\n\nHouse rule: when an order form says \"house stock\" for brochures, that\nmeans our house brochure stock — 170gsm silk coated.\n\n## Finishes\n\n- gloss lamination — coated stocks 130gsm and up\n- matt lamination — coated stocks 130gsm and up\n- soft-touch laminate — 130gsm and up only; NOT available on lighter stocks\n- spot UV — board stocks (300gsm+) only\n- saddle stitch — multi-page products\n"
+            },
+            "/order.extracted.txt": {
+              "text": "PrintWorks Order Form PW-2214 Client: Bluefin Brewing Co. | Campaign: Spring | Date: 2026-04-02 Job Item Format Paper Colour Finish Qty J1 Business cards 85x55mm 350gsm gloss board 4/4 spot UV 500 J2 Tri-fold flyers DL 150gsm silk coated 4/4 gloss lamination 2000 J3 Event posters A2 115gsm poster paper 4/0 none 300 J4 Menu cards A5 300gsm matt board 4/4 matt lamination 400 J5 Loyalty cards 85x55mm 90gsm uncoated bond 4/0 soft-touch laminate 1000 J6 Brochures 8pp A4 house stock 4/4 saddle stitch 750 J7 Window decals A3 4/0 none 50 J8 Beer mats 94mm-round 350gsm gloss board 4/4 none 5000 Notes: artwork to follow per email. Delivery: last week of April."
+            },
+            "/order.pdf": {
+              "base64": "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"
+            },
+            "/catalog.json": {
+              "text": "{\n  \"presses\": [\n    { \"id\": \"digital\", \"name\": \"HP Indigo 7900\", \"maxFormat\": \"SRA3\", \"minRun\": 1, \"maxRun\": 1000 },\n    { \"id\": \"offset\", \"name\": \"KBA Rapida 105\", \"maxFormat\": \"B1\", \"minRun\": 500, \"maxRun\": 1000000 }\n  ],\n  \"formatRank\": [\"85x55mm\", \"94mm-round\", \"DL\", \"A5\", \"A4\", \"A3\", \"SRA3\", \"A2\", \"A1\", \"B1\", \"A0\"],\n  \"finishRules\": [\n    { \"finish\": \"soft-touch laminate\", \"minGsm\": 130 },\n    { \"finish\": \"gloss lamination\", \"minGsm\": 130 },\n    { \"finish\": \"matt lamination\", \"minGsm\": 130 },\n    { \"finish\": \"spot UV\", \"minGsm\": 300 }\n  ]\n}\n"
+            }
+          },
+          "truncated": false,
+          "totalBytes": 5594
+        }
+      },
+      "expected": {
+        "gapKeys": [
+          "artwork:J3:blocking",
+          "paper:J7:important"
+        ]
+      },
+      "scoringMode": "exactMatch"
+    }
+  ]
+}

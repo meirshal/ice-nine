@@ -1,0 +1,11 @@
+# Copy to .dev.vars (gitignored) and fill in real values for local dev.
+# .dev.vars is loaded by `wrangler dev` and exposed as Worker secrets.
+
+# Required: Anthropic API key for the chat agent's default model
+# (`anthropic/claude-sonnet-4-6`). Get one from
+# https://console.anthropic.com/.
+ANTHROPIC_API_KEY=sk-ant-...
+
+# Optional — enables the WebSearch tool on the chat agent.
+# Sign up at https://api.search.brave.com/ to obtain a key.
+# BRAVE_SEARCH_API_KEY=

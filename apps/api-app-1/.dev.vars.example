@@ -1,0 +1,14 @@
+# -----------------------------------------------------------------------------
+# apps/api-app-1 — local dev secrets
+#
+# Copy to `.dev.vars` (gitignored) and fill in. Wrangler reads this file when
+# you run `wrangler dev` and surfaces each entry as `env.NAME` at runtime —
+# same shape as `wrangler secret put NAME` in production.
+#
+# Non-secret vars (CF_ACCESS_TEAM, CF_ACCESS_AUD, NODE_ENV) live in
+# `wrangler.jsonc` under `vars` and should NOT be redeclared here.
+# -----------------------------------------------------------------------------
+
+# Descope tenant / project ID — used by management SDK calls (e.g. issuing
+# test session tokens for system tests).
+DESCOPE_PROJECT_ID=P2abc123...

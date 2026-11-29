@@ -1,0 +1,38 @@
+{
+  "name": "@ice-nine/api-app-1",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8000 --inspector-port 9231",
+    "deploy": "wrangler deploy",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:ci": "vitest run --reporter=default --reporter=junit --outputFile=./test-results/junit.xml",
+    "type-check": "tsc --noEmit",
+    "clean": "rm -rf dist .wrangler"
+  },
+  "dependencies": {
+    "@ice-nine/common": "workspace:*",
+    "@ice-nine/database": "workspace:*",
+    "@ice-nine/feedback": "workspace:^",
+    "@ice-nine/otel": "workspace:*",
+    "@prisma/adapter-pg": "^6.19.0",
+    "@prisma/client": "^6.19.0",
+    "aws4fetch": "^1.0.20",
+    "hono": "^4.12.25",
+    "jose": "^5.9.6",
+    "pg": "^8.13.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.12.21",
+    "@cloudflare/workers-types": "^4.20250109.0",
+    "@types/node": "^22.10.5",
+    "@types/pg": "^8.11.10",
+    "typescript": "5.7.3",
+    "vitest": "~3.2.6",
+    "wrangler": "^4.114.0"
+  }
+}

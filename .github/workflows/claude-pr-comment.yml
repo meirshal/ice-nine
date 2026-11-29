@@ -1,0 +1,159 @@
+name: Claude PR Comment
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+  actions: read
+
+jobs:
+  run-claude:
+    if: >
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '@claude') &&
+      contains(fromJson('["MEMBER","OWNER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    concurrency:
+      group: claude-pr-${{ github.event.issue.number }}
+      cancel-in-progress: true
+
+    steps:
+      - name: React with eyes
+        run: |
+          gh api repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions \
+            -f content='eyes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Get PR details
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PR_NUMBER=${{ github.event.issue.number }}
+          echo "number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+          BRANCH=$(gh pr view $PR_NUMBER --repo ${{ github.repository }} --json headRefName -q .headRefName)
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          TITLE=$(gh pr view $PR_NUMBER --repo ${{ github.repository }} --json title -q .title)
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+
+      - name: Generate GitHub App Token
+        id: app-token
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
+        with:
+          app-id: ${{ secrets.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ steps.pr.outputs.branch }}
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Restore CI files from main
+        run: git checkout origin/main -- .github/actions/ .claude/ CLAUDE.md AGENTS.md
+
+      - uses: ./.github/actions/setup-claude
+        with:
+          linear-api-key: ${{ secrets.LINEAR_API_KEY }}
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+
+      - name: Extract prompt
+        id: prompt
+        shell: bash
+        run: |
+          jq -r '.comment.body' "$GITHUB_EVENT_PATH" | sed 's/^@claude[[:space:]]*//' > /tmp/claude-prompt.txt
+          echo "Extracted prompt:"
+          cat /tmp/claude-prompt.txt
+
+      - name: Run Claude Code
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          PR_TITLE: ${{ steps.pr.outputs.title }}
+          PR_BRANCH: ${{ steps.pr.outputs.branch }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+        run: |
+          USER_PROMPT=$(cat /tmp/claude-prompt.txt)
+
+          FULL_PROMPT="You are working on PR #${PR_NUMBER}: ${PR_TITLE} (branch: ${PR_BRANCH}).
+
+          ${USER_PROMPT}
+
+          If you make code changes, commit and push them to the branch."
+
+          claude -p --dangerously-skip-permissions "$FULL_PROMPT" 2>&1 | tee /tmp/claude-output.txt
+
+      - name: Push changes if any
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BRANCH: ${{ steps.pr.outputs.branch }}
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "claude-code[bot]"
+            git config user.email "claude-code[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "claude: apply changes from PR comment"
+          fi
+          AHEAD=$(git rev-list "origin/${BRANCH}..HEAD" --count 2>/dev/null || echo "0")
+          if [ "$AHEAD" -gt 0 ]; then
+            git push origin "$BRANCH"
+            echo "Pushed $AHEAD commit(s) to $BRANCH"
+          else
+            echo "No new commits to push"
+          fi
+
+      - name: Post response
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TRIGGERER: ${{ github.event.comment.user.login }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          OUTPUT=$(cat /tmp/claude-output.txt 2>/dev/null || echo "No output captured")
+          MAX_CHARS=60000
+          if [ ${#OUTPUT} -gt $MAX_CHARS ]; then
+            OUTPUT="${OUTPUT:0:$MAX_CHARS}
+
+          ... (output truncated, see full log in Actions run)"
+          fi
+
+          {
+            echo "### Claude Response"
+            echo ""
+            echo "> Triggered by @${TRIGGERER}"
+            echo ""
+            echo "<details>"
+            echo "<summary>Output</summary>"
+            echo ""
+            echo '```'
+            echo "$OUTPUT"
+            echo '```'
+            echo ""
+            echo "</details>"
+            echo ""
+            echo "[View workflow run](${RUN_URL})"
+          } > /tmp/pr-comment.md
+
+          gh pr comment ${{ steps.pr.outputs.number }} -F /tmp/pr-comment.md
+
+      - name: React with result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          COMMENT_ID=${{ github.event.comment.id }}
+          if [ "${{ job.status }}" = "success" ]; then
+            gh api repos/${{ github.repository }}/issues/comments/${COMMENT_ID}/reactions -f content='rocket'
+          else
+            gh api repos/${{ github.repository }}/issues/comments/${COMMENT_ID}/reactions -f content='confused'
+          fi

@@ -1,0 +1,107 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ice-nine-web-app-1",
+  "main": "./workers/app.ts",
+  "compatibility_date": "2025-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "assets": {
+    "directory": "./build/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": false
+  },
+  "vars": {
+    "INFR_ENV": "dev",
+    "PUBLIC_API_URL": "/api",
+    "CF_ACCESS_TEAM": "https://example.cloudflareaccess.com",
+    "CF_ACCESS_AUD": "REPLACE_WITH_DEV_AUD",
+    "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+    "OTEL_SERVICE_NAME": "web-app-1",
+    "OTEL_TRACES_SAMPLE_RATE": "1"
+  },
+  "services": [
+    { "binding": "API", "service": "ice-nine-api-app-1" },
+    { "binding": "AGENT_1", "service": "ice-nine-agent-1" }
+  ],
+  // Front-door custom domain. wrangler creates the Custom Domain (DNS record +
+  // Advanced Certificate) at deploy time — the worker exists at that exact
+  // moment, so there is no infra-vs-deploy ordering problem (Pulumi does NOT
+  // manage this domain; it only exports the deterministic hostname).
+  "routes": [
+    { "pattern": "dev.demo.example.com", "custom_domain": true }
+  ],
+  "logpush": true,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "env": {
+    "staging": {
+      "name": "ice-nine-web-app-1-staging",
+      "vars": {
+        "INFR_ENV": "staging",
+        "PUBLIC_API_URL": "/api",
+        "CF_ACCESS_TEAM": "https://example.cloudflareaccess.com",
+        "CF_ACCESS_AUD": "REPLACE_WITH_STAGING_AUD",
+        "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+        "OTEL_SERVICE_NAME": "web-app-1",
+        "OTEL_TRACES_SAMPLE_RATE": "1"
+      },
+      "services": [
+        { "binding": "API", "service": "ice-nine-api-app-1-staging" },
+        { "binding": "AGENT_1", "service": "ice-nine-agent-1-staging" }
+      ],
+      "routes": [
+        { "pattern": "staging.demo.example.com", "custom_domain": true }
+      ],
+      "logpush": true,
+      "observability": { "enabled": true }
+    },
+    "production": {
+      "name": "ice-nine-web-app-1-prod",
+      "vars": {
+        "INFR_ENV": "prod",
+        "PUBLIC_API_URL": "/api",
+        "CF_ACCESS_TEAM": "https://example.cloudflareaccess.com",
+        "CF_ACCESS_AUD": "REPLACE_WITH_PROD_AUD",
+        "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+        "OTEL_SERVICE_NAME": "web-app-1",
+        "OTEL_TRACES_SAMPLE_RATE": "1"
+      },
+      "services": [
+        { "binding": "API", "service": "ice-nine-api-app-1-prod" },
+        { "binding": "AGENT_1", "service": "ice-nine-agent-1-prod" }
+      ],
+      "routes": [
+        { "pattern": "app.demo.example.com", "custom_domain": true }
+      ],
+      "logpush": true,
+      "observability": { "enabled": true }
+    }
+  }
+
+  // __preview_template:start
+  // {
+  //   "name": "ice-nine-web-app-1-{{SLUG}}",
+  //   "vars": {
+  //     "INFR_ENV": "{{INFR_ENV}}",
+  //     "PUBLIC_API_URL": "/api",
+  //     "CF_ACCESS_TEAM": "https://{{TEAM_DOMAIN}}",
+  //     "CF_ACCESS_AUD": "{{API_AUD}}",
+  //     "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+  //     "OTEL_SERVICE_NAME": "web-app-1",
+  //     "OTEL_TRACES_SAMPLE_RATE": "1"
+  //   },
+  //   "services": [
+  //     { "binding": "API", "service": "ice-nine-api-app-1-{{SLUG}}" },
+  //     { "binding": "AGENT_1", "service": "ice-nine-agent-1-{{SLUG}}" }
+  //   ],
+  //   "routes": [
+  //     { "pattern": "{{FRONT_DOOR_HOSTNAME}}", "custom_domain": true }
+  //   ],
+  //   "logpush": true,
+  //   "observability": { "enabled": true }
+  // }
+  // __preview_template:end
+}

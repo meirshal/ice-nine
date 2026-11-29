@@ -1,0 +1,47 @@
+{
+  "name": "@ice-nine/web-app-1",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:design-system": "pnpm --filter @ice-nine/design-system build",
+    "predev": "pnpm run build:design-system",
+    "dev": "wrangler dev --port 3001 --inspector-port 9230",
+    "prebuild": "pnpm run build:design-system",
+    "build": "react-router build",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "test:ci": "vitest run --reporter=default --reporter=junit --outputFile=./test-results/junit.xml",
+    "pretype-check": "pnpm run build:design-system",
+    "type-check": "tsc --noEmit",
+    "clean": "rm -rf build .react-router .wrangler dist"
+  },
+  "dependencies": {
+    "@ice-nine/common": "workspace:*",
+    "@ice-nine/design-system": "workspace:*",
+    "@ice-nine/otel": "workspace:*",
+    "@flue/sdk": "0.9.2",
+    "@react-router/cloudflare": "^7.15.1",
+    "isbot": "^5.1.17",
+    "jose": "^5.9.6",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router": "^7.15.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.47.0",
+    "@cloudflare/vitest-pool-workers": "^0.12.21",
+    "@cloudflare/workers-types": "^4.20250410.0",
+    "@react-router/dev": "^7.15.1",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.13",
+    "typescript": "^5.7.3",
+    "vite": "^6.4.3",
+    "vite-tsconfig-paths": "^5.1.4",
+    "vitest": "~3.2.6",
+    "wrangler": "^4.114.0"
+  }
+}

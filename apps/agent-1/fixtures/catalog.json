@@ -1,0 +1,13 @@
+{
+  "presses": [
+    { "id": "digital", "name": "HP Indigo 7900", "maxFormat": "SRA3", "minRun": 1, "maxRun": 1000 },
+    { "id": "offset", "name": "KBA Rapida 105", "maxFormat": "B1", "minRun": 500, "maxRun": 1000000 }
+  ],
+  "formatRank": ["85x55mm", "94mm-round", "DL", "A5", "A4", "A3", "SRA3", "A2", "A1", "B1", "A0"],
+  "finishRules": [
+    { "finish": "soft-touch laminate", "minGsm": 130 },
+    { "finish": "gloss lamination", "minGsm": 130 },
+    { "finish": "matt lamination", "minGsm": 130 },
+    { "finish": "spot UV", "minGsm": 300 }
+  ]
+}

@@ -1,0 +1,213 @@
+/**
+ * Wrangler config for the queue consumer worker.
+ *
+ * The `IDs` for HYPERDRIVE, KV namespace, and (for previews) R2 buckets are
+ * placeholders -- CI replaces them with Pulumi outputs at deploy time. See
+ *
+ * `__preview_template` is consumed by the per-PR templating step in
+ * `.github/workflows/pull_request.yml`: it's copied into `env.<slug>` with
+ * `<slug>` placeholders interpolated.
+ */
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ice-nine-worker-app-1",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "logpush": true,
+  "observability": { "enabled": true },
+  "placement": { "mode": "smart" },
+
+  "vars": {
+    "INFR_ENV": "dev",
+    "NODE_ENV": "development",
+    "BYPASS_CRONS": "false",
+    "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+    "OTEL_SERVICE_NAME": "worker-app-1",
+    "OTEL_TRACES_SAMPLE_RATE": "1"
+  },
+
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "REPLACE_ME_HYPERDRIVE_ID_DEV",
+      "localConnectionString": "postgresql://postgres:postgres@localhost:5432/ice_nine_dev"
+    }
+  ],
+
+  "r2_buckets": [
+    { "binding": "BUCKET", "bucket_name": "ice-nine-uploads-dev" }
+  ],
+
+  "kv_namespaces": [
+    { "binding": "KV", "id": "REPLACE_ME_KV_ID_DEV" }
+  ],
+
+  "queues": {
+    "producers": [
+      { "binding": "MAIN_QUEUE", "queue": "ice-nine-main-dev" }
+    ],
+    "consumers": [
+      {
+        "queue": "ice-nine-main-dev",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "ice-nine-main-dev-dlq"
+      }
+    ]
+  },
+
+  "services": [
+    { "binding": "AGENT_1", "service": "ice-nine-agent-1" }
+  ],
+
+  // Long-running async work runs as a Workflow: steps have unlimited wall
+  // time, unlike the 15-min queue-consumer wall. The `sample-pipeline` queue
+  // job is a thin shim that creates instances. See docs/workflows.md.
+  "workflows": [
+    {
+      "binding": "SAMPLE_PIPELINE",
+      "name": "ice-nine-sample-pipeline",
+      "class_name": "SamplePipeline"
+    }
+  ],
+
+  "env": {
+    "staging": {
+      "vars": {
+        "INFR_ENV": "staging",
+        "NODE_ENV": "staging",
+        "BYPASS_CRONS": "false",
+        "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+        "OTEL_SERVICE_NAME": "worker-app-1",
+        "OTEL_TRACES_SAMPLE_RATE": "1"
+      },
+      "hyperdrive": [
+        { "binding": "HYPERDRIVE", "id": "REPLACE_ME_HYPERDRIVE_ID_STAGING" }
+      ],
+      "r2_buckets": [
+        { "binding": "BUCKET", "bucket_name": "ice-nine-uploads-staging" }
+      ],
+      "kv_namespaces": [
+        { "binding": "KV", "id": "REPLACE_ME_KV_ID_STAGING" }
+      ],
+      "queues": {
+        "producers": [
+          { "binding": "MAIN_QUEUE", "queue": "ice-nine-main-staging" }
+        ],
+        "consumers": [
+          {
+            "queue": "ice-nine-main-staging",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "dead_letter_queue": "ice-nine-main-staging-dlq"
+          }
+        ]
+      },
+      "services": [
+        { "binding": "AGENT_1", "service": "ice-nine-agent-1", "environment": "staging" }
+      ],
+      "workflows": [
+        {
+          "binding": "SAMPLE_PIPELINE",
+          "name": "ice-nine-sample-pipeline-staging",
+          "class_name": "SamplePipeline"
+        }
+      ]
+    },
+    "production": {
+      "vars": {
+        "INFR_ENV": "prod",
+        "NODE_ENV": "production",
+        "BYPASS_CRONS": "false",
+        "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+        "OTEL_SERVICE_NAME": "worker-app-1",
+        "OTEL_TRACES_SAMPLE_RATE": "1"
+      },
+      "hyperdrive": [
+        { "binding": "HYPERDRIVE", "id": "REPLACE_ME_HYPERDRIVE_ID_PROD" }
+      ],
+      "r2_buckets": [
+        { "binding": "BUCKET", "bucket_name": "ice-nine-uploads-prod" }
+      ],
+      "kv_namespaces": [
+        { "binding": "KV", "id": "REPLACE_ME_KV_ID_PROD" }
+      ],
+      "queues": {
+        "producers": [
+          { "binding": "MAIN_QUEUE", "queue": "ice-nine-main-prod" }
+        ],
+        "consumers": [
+          {
+            "queue": "ice-nine-main-prod",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "dead_letter_queue": "ice-nine-main-prod-dlq"
+          }
+        ]
+      },
+      "services": [
+        { "binding": "AGENT_1", "service": "ice-nine-agent-1", "environment": "production" }
+      ],
+      "workflows": [
+        {
+          "binding": "SAMPLE_PIPELINE",
+          "name": "ice-nine-sample-pipeline-prod",
+          "class_name": "SamplePipeline"
+        }
+      ]
+    }
+  }
+
+  // __preview_template (consumed by `sdlc generate-wrangler-env`):
+  // __preview_template:start
+  // {
+  //   "name": "ice-nine-worker-app-1-{{SLUG}}",
+  //   "vars": {
+  //     "INFR_ENV": "{{INFR_ENV}}",
+  //     "NODE_ENV": "preview",
+  //     "BYPASS_CRONS": "true",
+  //     "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+  //     "OTEL_SERVICE_NAME": "worker-app-1",
+  //     "OTEL_TRACES_SAMPLE_RATE": "1"
+  //   },
+  //   "hyperdrive": [
+  //     { "binding": "HYPERDRIVE", "id": "{{HYPERDRIVE_ID}}" }
+  //   ],
+  //   "r2_buckets": [
+  //     { "binding": "BUCKET", "bucket_name": "{{R2_BUCKET}}" }
+  //   ],
+  //   "kv_namespaces": [
+  //     { "binding": "KV", "id": "{{KV_NAMESPACE_ID}}" }
+  //   ],
+  //   "queues": {
+  //     "producers": [
+  //       { "binding": "MAIN_QUEUE", "queue": "{{QUEUE_NAME}}" }
+  //     ],
+  //     "consumers": [
+  //       {
+  //         "queue": "{{QUEUE_NAME}}",
+  //         "max_batch_size": 10,
+  //         "max_batch_timeout": 5,
+  //         "max_retries": 3,
+  //         "dead_letter_queue": "{{QUEUE_NAME}}-dlq"
+  //       }
+  //     ]
+  //   },
+  //   "services": [
+  //     { "binding": "AGENT_1", "service": "ice-nine-agent-1-{{SLUG}}" }
+  //   ],
+  //   "workflows": [
+  //     {
+  //       "binding": "SAMPLE_PIPELINE",
+  //       "name": "ice-nine-sample-pipeline-{{SLUG}}",
+  //       "class_name": "SamplePipeline"
+  //     }
+  //   ]
+  // }
+  // __preview_template:end
+}

@@ -1,0 +1,139 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ice-nine-api-app-1",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "logpush": true,
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "placement": { "mode": "smart" },
+
+  "vars": {
+    "INFR_ENV": "dev",
+    "CF_ACCESS_TEAM": "your-team",
+    "CF_ACCESS_AUD": "your-aud",
+    "NODE_ENV": "development",
+    "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+    "OTEL_SERVICE_NAME": "api-app-1",
+    "OTEL_TRACES_SAMPLE_RATE": "1"
+  },
+
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "REPLACE_ME_HYPERDRIVE_ID",
+      "localConnectionString": "postgresql://postgres:postgres@localhost:5432/ice_nine_dev"
+    }
+  ],
+
+  "r2_buckets": [
+    { "binding": "BUCKET", "bucket_name": "ice-nine-uploads-dev" }
+  ],
+
+  "queues": {
+    "producers": [
+      { "binding": "MAIN_QUEUE", "queue": "ice-nine-main-dev" }
+    ]
+  },
+
+  "kv_namespaces": [
+    { "binding": "KV", "id": "REPLACE_ME_KV_ID" }
+  ],
+
+  "env": {
+    "staging": {
+      "name": "ice-nine-api-app-1-staging",
+      "vars": {
+        "INFR_ENV": "staging",
+        "CF_ACCESS_TEAM": "your-team",
+        "CF_ACCESS_AUD": "your-staging-aud",
+        "NODE_ENV": "staging",
+        "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+        "OTEL_SERVICE_NAME": "api-app-1",
+        "OTEL_TRACES_SAMPLE_RATE": "1"
+      },
+      "hyperdrive": [
+        { "binding": "HYPERDRIVE", "id": "REPLACE_ME_HYPERDRIVE_ID_STAGING" }
+      ],
+      "r2_buckets": [
+        { "binding": "BUCKET", "bucket_name": "ice-nine-uploads-staging" }
+      ],
+      "queues": {
+        "producers": [
+          { "binding": "MAIN_QUEUE", "queue": "ice-nine-main-staging" }
+        ]
+      },
+      "kv_namespaces": [
+        { "binding": "KV", "id": "REPLACE_ME_KV_ID_STAGING" }
+      ]
+    },
+    "production": {
+      "name": "ice-nine-api-app-1-prod",
+      "vars": {
+        "INFR_ENV": "prod",
+        "CF_ACCESS_TEAM": "your-team",
+        "CF_ACCESS_AUD": "your-prod-aud",
+        "NODE_ENV": "production",
+        "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+        "OTEL_SERVICE_NAME": "api-app-1",
+        "OTEL_TRACES_SAMPLE_RATE": "1"
+      },
+      "hyperdrive": [
+        { "binding": "HYPERDRIVE", "id": "REPLACE_ME_HYPERDRIVE_ID_PROD" }
+      ],
+      "r2_buckets": [
+        { "binding": "BUCKET", "bucket_name": "ice-nine-uploads-prod" }
+      ],
+      "queues": {
+        "producers": [
+          { "binding": "MAIN_QUEUE", "queue": "ice-nine-main-prod" }
+        ]
+      },
+      "kv_namespaces": [
+        { "binding": "KV", "id": "REPLACE_ME_KV_ID_PROD" }
+      ]
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Per-PR preview env template (consumed by `sdlc generate-wrangler-env`).
+  // The generator strips the `// ` prefix, parses the JSON, substitutes
+  // {{PLACEHOLDER}} tokens from Pulumi outputs, and writes the result under
+  // `env.<slug>` in this file. Bindings do NOT inherit from the top-level
+  // config so every per-PR binding is restated.
+  // NOTE: {{TEAM_DOMAIN}} substitutes the FULL hostname
+  // (<team>.cloudflareaccess.com). CF_ACCESS_TEAM must carry the https://
+  // prefix: without it, auth.ts#teamDomainUrl treats the value as a bare
+  // team slug and appends .cloudflareaccess.com AGAIN — JWKS fetch fails
+  // and every authed endpoint 401s on previews (live-caught via /reviews). agent-1's template uses the same prefixed form.
+  // ---------------------------------------------------------------------------
+  // __preview_template:start
+  // {
+  //   "name": "ice-nine-api-app-1-{{SLUG}}",
+  //   "vars": {
+  //     "INFR_ENV": "{{INFR_ENV}}",
+  //     "CF_ACCESS_TEAM": "https://{{TEAM_DOMAIN}}",
+  //     "CF_ACCESS_AUD": "{{API_AUD}}",
+  //     "NODE_ENV": "preview",
+  //     "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+  //     "OTEL_SERVICE_NAME": "api-app-1",
+  //     "OTEL_TRACES_SAMPLE_RATE": "1"
+  //   },
+  //   "hyperdrive": [
+  //     { "binding": "HYPERDRIVE", "id": "{{HYPERDRIVE_ID}}" }
+  //   ],
+  //   "r2_buckets": [
+  //     { "binding": "BUCKET", "bucket_name": "{{R2_BUCKET}}" }
+  //   ],
+  //   "queues": {
+  //     "producers": [
+  //       { "binding": "MAIN_QUEUE", "queue": "{{QUEUE_NAME}}" }
+  //     ]
+  //   },
+  //   "kv_namespaces": [
+  //     { "binding": "KV", "id": "{{KV_NAMESPACE_ID}}" }
+  //   ]
+  // }
+  // __preview_template:end
+}

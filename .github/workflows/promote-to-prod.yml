@@ -1,0 +1,188 @@
+name: Promote to Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: >
+          Wrangler version ID to roll forward to. If omitted, the workflow
+          promotes whatever is currently tagged `latest` by walking the
+          per-app `wrangler versions list` and picking the matching upload.
+        required: false
+        type: string
+        default: ''
+      dry_run:
+        description: 'Dry run (show what would be deployed without deploying)'
+        type: boolean
+        default: false
+
+# Must cover everything deploy.yml (and its nested callees) requests — a
+# called workflow requesting more than its caller has fails the run with
+# `startup_failure`. `pull-requests` + `checks` are for deploy.yml's tree.
+permissions:
+  actions: write
+  checks: write
+  contents: write
+  deployments: write
+  id-token: write
+  pull-requests: write
+  statuses: write
+
+concurrency:
+  group: promote-to-prod
+  cancel-in-progress: false
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.detect.outputs.services }}
+      latest_sha: ${{ steps.detect.outputs.latest_sha }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+
+      - id: detect
+        name: Detect changes between latest and prod
+        run: |
+          set -euo pipefail
+          git pull --tags --force
+          LATEST_SHA=$(git rev-parse latest 2>/dev/null || echo "")
+          PROD_SHA=$(git rev-parse prod 2>/dev/null || echo "")
+
+          if [ -z "$LATEST_SHA" ]; then
+            echo "::error::No 'latest' tag found. Nothing to promote."
+            exit 1
+          fi
+
+          echo "latest_sha=$LATEST_SHA" >> "$GITHUB_OUTPUT"
+
+          if [ -z "$PROD_SHA" ]; then
+            echo "First production deployment — deploying all services"
+            echo "services=all" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "$LATEST_SHA" = "$PROD_SHA" ]; then
+            echo "::notice::latest and prod tags point to the same commit. Nothing to promote."
+            echo "services=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Detecting changes between prod ($PROD_SHA) and latest ($LATEST_SHA)"
+          node packages/dev-tools/bin/sdlc.js detect-changes "$PROD_SHA" >> "$GITHUB_OUTPUT"
+
+  confirm:
+    runs-on: ubuntu-latest
+    needs: detect-changes
+    if: needs.detect-changes.outputs.services != ''
+    steps:
+      - name: Summary
+        run: |
+          {
+            echo "## Production Promotion Summary"
+            echo ""
+            echo "**Services to deploy:** ${{ needs.detect-changes.outputs.services }}"
+            echo "**Latest SHA:** ${{ needs.detect-changes.outputs.latest_sha }}"
+            echo "**Pinned Wrangler version:** ${{ inputs.version || 'auto-resolve' }}"
+            echo "**Dry run:** ${{ inputs.dry_run }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # If user supplied an explicit wrangler version ID, pin via
+  # `wrangler versions deploy --version-id`. Otherwise we re-deploy
+  # the currently-tagged latest source.
+  deploy-prod-pinned:
+    if: >
+      needs.detect-changes.outputs.services != '' &&
+      inputs.dry_run != true &&
+      inputs.version != ''
+    needs:
+      - detect-changes
+      - confirm
+    runs-on: ubuntu-latest
+    environment: production
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api-app-1, web-app-1, worker-app-1, scheduler]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/setup
+      - name: Inspect target version
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4'
+          workingDirectory: apps/${{ matrix.app }}
+          command: deployments view ${{ inputs.version }} --env production
+
+      - name: Roll forward to pinned version
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4'
+          workingDirectory: apps/${{ matrix.app }}
+          command: rollback --version ${{ inputs.version }} --env production --message "Promote to prod via workflow_dispatch"
+
+  deploy-prod-rebuild:
+    if: >
+      needs.detect-changes.outputs.services != '' &&
+      inputs.dry_run != true &&
+      inputs.version == ''
+    needs:
+      - detect-changes
+      - confirm
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: latest
+      environment: production
+      app: ${{ needs.detect-changes.outputs.services }}
+    secrets: inherit
+
+  tag-prod:
+    runs-on: ubuntu-latest
+    if: >
+      needs.detect-changes.outputs.services != '' &&
+      inputs.dry_run != true &&
+      (needs.deploy-prod-pinned.result == 'success' || needs.deploy-prod-rebuild.result == 'success')
+    needs:
+      - deploy-prod-pinned
+      - deploy-prod-rebuild
+      - detect-changes
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Move prod git tag
+        run: |
+          git pull --tags --force
+          git tag -d prod 2>/dev/null || true
+          git push --delete origin refs/tags/prod 2>/dev/null || true
+          git tag prod ${{ needs.detect-changes.outputs.latest_sha }}
+          git push origin prod
+
+  notify:
+    if: always()
+    needs: [detect-changes, deploy-prod-pinned, deploy-prod-rebuild, tag-prod]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/slack-notify
+        if: contains(needs.*.result, 'failure')
+        with:
+          status: failure
+          workflow_name: 'Promote to Production'
+          environment: production
+          slack_token: ${{ secrets.SLACK_TOKEN }}
+      - uses: ./.github/actions/slack-notify
+        if: needs.tag-prod.result == 'success'
+        with:
+          status: success
+          workflow_name: 'Promote to Production'
+          environment: production
+          slack_token: ${{ secrets.SLACK_TOKEN }}

@@ -1,0 +1,22 @@
+{
+  "name": "@ice-nine/cost",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "type-check": "tsc --noEmit",
+    "check-prices": "node scripts/check-price-drift.mjs",
+    "run-once": "tsx scripts/run-once.ts"
+  },
+  "dependencies": {
+    "@ice-nine/otel": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "typescript": "5.7.3",
+    "vitest": "~3.2.6"
+  }
+}

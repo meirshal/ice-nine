@@ -1,0 +1,327 @@
+name: Build & Test
+
+on:
+  push:
+    branches:
+      - '**'
+
+permissions:
+  actions: write
+  checks: write
+  contents: read
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  track-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      migrations: ${{ steps.filter.outputs.migrations }}
+      web-app-1: ${{ steps.filter.outputs.web-app-1 }}
+      api-app-1: ${{ steps.filter.outputs.api-app-1 }}
+      worker-app-1: ${{ steps.filter.outputs.worker-app-1 }}
+      scheduler: ${{ steps.filter.outputs.scheduler }}
+      agent-1: ${{ steps.filter.outputs.agent-1 }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: dorny/paths-filter@d1c1ffe0248fe513906c8e24db8ea791d46f8590 # v3
+        id: filter
+        with:
+          filters: |
+            migrations:
+              - 'packages/database/**'
+              - '.github/workflows/build-and-test.yml'
+            web-app-1:
+              - 'apps/web-app-1/**'
+              - 'packages/design-system/**'
+              - '.github/workflows/build-and-test.yml'
+            api-app-1:
+              - 'apps/api-app-1/**'
+              - 'packages/database/**'
+              - '.github/workflows/build-and-test.yml'
+            worker-app-1:
+              - 'apps/worker-app-1/**'
+              - 'packages/database/**'
+              - '.github/workflows/build-and-test.yml'
+            scheduler:
+              - 'apps/scheduler/**'
+              - 'packages/database/**'
+              - '.github/workflows/build-and-test.yml'
+            agent-1:
+              - 'apps/agent-1/**'
+              - 'packages/database/**'
+              - 'packages/common/**'
+              - 'packages/agent-tools/**'
+              - '.github/workflows/build-and-test.yml'
+
+  build-web-app-1:
+    runs-on: ubuntu-latest
+    needs:
+      - track-changes
+    if: needs.track-changes.outputs.web-app-1 == 'true'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/setup
+
+      - name: Build
+        run: |
+          pnpm --filter @ice-nine/design-system type-check
+          pnpm --filter @ice-nine/design-system build
+          cd apps/web-app-1
+          pnpm type-check
+          # Produce build/client (react-router build) so the wrangler dry-run
+          # below can find the assets.directory declared in wrangler.jsonc.
+          pnpm build
+
+      - name: Test
+        run: |
+          cd apps/web-app-1
+          pnpm test:ci
+
+      - name: Wrangler bundle dry-run
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4'
+          workingDirectory: apps/web-app-1
+          command: deploy --dry-run --outdir dist/dry-run
+
+      - name: Test Report
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
+        if: success() || failure()
+        with:
+          name: Web App Tests
+          path: apps/web-app-1/*test-results*.xml
+          reporter: java-junit
+          fail-on-error: false
+          fail-on-empty: false
+
+  build-api-app-1:
+    runs-on: ubuntu-latest
+    needs:
+      - track-changes
+    if: needs.track-changes.outputs.api-app-1 == 'true'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/setup
+
+      - name: Type Check
+        run: |
+          cd apps/api-app-1
+          pnpm type-check
+
+      - name: Test
+        run: |
+          cd apps/api-app-1
+          pnpm test:ci
+
+      - name: Wrangler bundle dry-run
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4'
+          workingDirectory: apps/api-app-1
+          command: deploy --dry-run --outdir dist/dry-run
+
+      - name: Test Report
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
+        if: success() || failure()
+        with:
+          name: API App Tests
+          path: apps/api-app-1/*test-results*.xml
+          reporter: java-junit
+          fail-on-error: false
+          fail-on-empty: false
+
+  build-worker-app-1:
+    runs-on: ubuntu-latest
+    needs:
+      - track-changes
+    if: needs.track-changes.outputs.worker-app-1 == 'true'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/setup
+
+      - name: Type Check
+        run: |
+          cd apps/worker-app-1
+          pnpm type-check
+
+      - name: Test
+        run: |
+          cd apps/worker-app-1
+          pnpm test:ci
+
+      - name: Wrangler bundle dry-run
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4'
+          workingDirectory: apps/worker-app-1
+          command: deploy --dry-run --outdir dist/dry-run
+
+      - name: Test Report
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
+        if: success() || failure()
+        with:
+          name: Worker App Tests
+          path: apps/worker-app-1/*test-results*.xml
+          reporter: java-junit
+          fail-on-error: false
+          fail-on-empty: false
+
+  build-scheduler:
+    runs-on: ubuntu-latest
+    needs:
+      - track-changes
+    if: needs.track-changes.outputs.scheduler == 'true'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/setup
+
+      - name: Type Check
+        run: |
+          cd apps/scheduler
+          pnpm type-check
+
+      - name: Test
+        run: |
+          cd apps/scheduler
+          pnpm test:ci
+
+      - name: Wrangler bundle dry-run
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4'
+          workingDirectory: apps/scheduler
+          command: deploy --dry-run --outdir dist/dry-run
+
+      - name: Test Report
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
+        if: success() || failure()
+        with:
+          name: Scheduler Tests
+          path: apps/scheduler/*test-results*.xml
+          reporter: java-junit
+          fail-on-error: false
+          fail-on-empty: false
+
+  build-agent-1:
+    runs-on: ubuntu-latest
+    needs:
+      - track-changes
+    if: needs.track-changes.outputs.agent-1 == 'true'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/setup
+
+      - name: Type Check
+        run: |
+          cd apps/agent-1
+          pnpm type-check
+
+      - name: Test
+        run: |
+          cd apps/agent-1
+          pnpm test:ci
+
+      - name: Build (flue)
+        run: |
+          # agent-1 deploys the `flue build` output, not src/app.ts directly.
+          # The Durable Object classes (FlueRegistry, Chat,
+          # PeriodicSummaryWorkflow) are generated into
+          # dist/ice_nine_agent_1 and only exported there, so the dry-run
+          # below must target that bundle.
+          cd apps/agent-1
+          pnpm build
+
+      - name: Wrangler bundle dry-run
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4'
+          workingDirectory: apps/agent-1
+          command: deploy --dry-run --outdir dist/dry-run --cwd dist/ice_nine_agent_1 -c wrangler.json
+
+      - name: Test Report
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
+        if: success() || failure()
+        with:
+          name: Agent-1 Tests
+          path: apps/agent-1/*test-results*.xml
+          reporter: java-junit
+          fail-on-error: false
+          fail-on-empty: false
+
+  # One ESLint run over the whole workspace (root eslint.config.mjs). Not
+  # path-filtered: it is fast, and a lint config change affects every package.
+  lint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/setup
+      - name: Lint
+        run: pnpm lint
+
+  verify-sdlc-bundle:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - name: Rebuild sdlc bundle
+        run: pnpm --filter @ice-nine/dev-tools build
+
+      - name: Verify committed bundle matches source
+        run: |
+          # bin/sdlc.js is a committed esbuild bundle run directly in
+          # privileged CI. Fail if a fresh build differs from what's checked
+          # in — i.e. someone changed src/ without rebuilding the bundle.
+          if ! git diff --exit-code -- packages/dev-tools/bin/sdlc.js; then
+            echo "::error::packages/dev-tools/bin/sdlc.js is out of date with its source. Run 'pnpm --filter @ice-nine/dev-tools build' and commit the result."
+            exit 1
+          fi
+
+  # Cloudflare publishes unit prices only on docs pages (no API); the cost
+  # collector hardcodes them (packages/cost/src/prices.ts). This job fails
+  # the day a published number stops matching a constant.
+  price-drift:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Check Cloudflare published prices against constants
+        run: pnpm --filter @ice-nine/cost check-prices
+
+  notify:
+    if: always()
+    needs: [build-web-app-1, build-api-app-1, build-worker-app-1, build-scheduler, build-agent-1]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+      - run: git fetch origin main:refs/remotes/origin/main
+      - uses: ./.github/actions/slack-notify
+        if: contains(needs.*.result, 'failure')
+        with:
+          status: failure
+          workflow_name: 'Build & Test'
+          notify_committers: ${{ github.ref != 'refs/heads/main' }}
+          slack_token: ${{ secrets.SLACK_TOKEN }}

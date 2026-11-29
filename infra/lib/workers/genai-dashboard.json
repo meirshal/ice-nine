@@ -1,0 +1,197 @@
+{
+  "dashboard": {
+    "name": "GenAI \u2014 ice-nine-dev",
+    "description": "Token usage, cost, latency, tool errors for agent-1",
+    "layout": {
+      "sections": [
+        {
+          "id": {
+            "value": "11111111-1111-4111-8111-111111111111"
+          },
+          "rows": [
+            {
+              "id": {
+                "value": "22222222-2222-4222-8222-222222222222"
+              },
+              "appearance": {
+                "height": 19
+              },
+              "widgets": [
+                {
+                  "id": {
+                    "value": "33333333-3333-4333-8333-333333333333"
+                  },
+                  "title": "LLM tokens (in+out) over time",
+                  "definition": {
+                    "lineChart": {
+                      "legend": {
+                        "isVisible": true,
+                        "columns": [],
+                        "placement": "LEGEND_PLACEMENT_UNSPECIFIED"
+                      },
+                      "tooltip": {
+                        "showLabels": true,
+                        "type": "TOOLTIP_TYPE_UNSPECIFIED"
+                      },
+                      "queryDefinitions": [
+                        {
+                          "id": "44444444-4444-4444-8444-444444444444",
+                          "query": {
+                            "dataprime": {
+                              "dataprimeQuery": {
+                                "text": "source spans | filter $d.operationName.startsWith('chat ') | aggregate sum($d.gen_ai_usage_input_tokens:num + $d.gen_ai_usage_output_tokens:num) as tokens by bin($m.timestamp, 5m)"
+                              },
+                              "filters": []
+                            }
+                          },
+                          "seriesCountLimit": "10",
+                          "unit": "UNIT_UNSPECIFIED",
+                          "scaleType": "SCALE_TYPE_UNSPECIFIED",
+                          "name": "tokens",
+                          "dataModeType": "DATA_MODE_TYPE_HIGH_UNSPECIFIED"
+                        }
+                      ],
+                      "stackedLine": "STACKED_LINE_UNSPECIFIED"
+                    }
+                  }
+                },
+                {
+                  "id": {
+                    "value": "55555555-5555-4555-8555-555555555555"
+                  },
+                  "title": "DLQ backlog (messages)",
+                  "definition": {
+                    "lineChart": {
+                      "legend": {
+                        "isVisible": true,
+                        "columns": [],
+                        "placement": "LEGEND_PLACEMENT_UNSPECIFIED"
+                      },
+                      "tooltip": {
+                        "showLabels": true,
+                        "type": "TOOLTIP_TYPE_UNSPECIFIED"
+                      },
+                      "queryDefinitions": [
+                        {
+                          "id": "66666666-6666-4666-8666-666666666666",
+                          "query": {
+                            "metrics": {
+                              "promqlQuery": {
+                                "value": "max(queue_backlog_messages{queue_name=\"dlq\", cx_application_name=\"ice-nine-dev\"})"
+                              },
+                              "filters": [],
+                              "editorMode": "METRICS_QUERY_EDITOR_MODE_UNSPECIFIED",
+                              "seriesLimitType": "METRICS_SERIES_LIMIT_TYPE_UNSPECIFIED"
+                            }
+                          },
+                          "seriesCountLimit": "10",
+                          "unit": "UNIT_UNSPECIFIED",
+                          "scaleType": "SCALE_TYPE_UNSPECIFIED",
+                          "name": "dlq",
+                          "dataModeType": "DATA_MODE_TYPE_HIGH_UNSPECIFIED"
+                        }
+                      ],
+                      "stackedLine": "STACKED_LINE_UNSPECIFIED"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": {
+                "value": "77777777-7777-4777-8777-777777777777"
+              },
+              "appearance": {
+                "height": 19
+              },
+              "widgets": [
+                {
+                  "id": {
+                    "value": "88888888-8888-4888-8888-888888888888"
+                  },
+                  "title": "LLM cost (USD) over time",
+                  "definition": {
+                    "lineChart": {
+                      "legend": {
+                        "isVisible": true,
+                        "columns": [],
+                        "placement": "LEGEND_PLACEMENT_UNSPECIFIED"
+                      },
+                      "tooltip": {
+                        "showLabels": true,
+                        "type": "TOOLTIP_TYPE_UNSPECIFIED"
+                      },
+                      "queryDefinitions": [
+                        {
+                          "id": "99999999-9999-4999-8999-999999999999",
+                          "query": {
+                            "dataprime": {
+                              "dataprimeQuery": {
+                                "text": "source spans | filter $d.operationName.startsWith('chat ') | aggregate sum($d.gen_ai_usage_cost_total:num) as cost by bin($m.timestamp, 5m)"
+                              },
+                              "filters": []
+                            }
+                          },
+                          "seriesCountLimit": "10",
+                          "unit": "UNIT_UNSPECIFIED",
+                          "scaleType": "SCALE_TYPE_UNSPECIFIED",
+                          "name": "cost",
+                          "dataModeType": "DATA_MODE_TYPE_HIGH_UNSPECIFIED"
+                        }
+                      ],
+                      "stackedLine": "STACKED_LINE_UNSPECIFIED"
+                    }
+                  }
+                },
+                {
+                  "id": {
+                    "value": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+                  },
+                  "title": "Cron heartbeat",
+                  "definition": {
+                    "lineChart": {
+                      "legend": {
+                        "isVisible": true,
+                        "columns": [],
+                        "placement": "LEGEND_PLACEMENT_UNSPECIFIED"
+                      },
+                      "tooltip": {
+                        "showLabels": true,
+                        "type": "TOOLTIP_TYPE_UNSPECIFIED"
+                      },
+                      "queryDefinitions": [
+                        {
+                          "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                          "query": {
+                            "metrics": {
+                              "promqlQuery": {
+                                "value": "sum(cron_heartbeat{cx_application_name=\"ice-nine-dev\"})"
+                              },
+                              "filters": [],
+                              "editorMode": "METRICS_QUERY_EDITOR_MODE_UNSPECIFIED",
+                              "seriesLimitType": "METRICS_SERIES_LIMIT_TYPE_UNSPECIFIED"
+                            }
+                          },
+                          "seriesCountLimit": "10",
+                          "unit": "UNIT_UNSPECIFIED",
+                          "scaleType": "SCALE_TYPE_UNSPECIFIED",
+                          "name": "heartbeat",
+                          "dataModeType": "DATA_MODE_TYPE_HIGH_UNSPECIFIED"
+                        }
+                      ],
+                      "stackedLine": "STACKED_LINE_UNSPECIFIED"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "variables": [],
+    "filters": [],
+    "annotations": [],
+    "actions": []
+  }
+}

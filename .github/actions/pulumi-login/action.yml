@@ -1,0 +1,71 @@
+name: Pulumi Login (R2 backend)
+description: >
+  Configures Pulumi to use an R2 bucket as the state backend by setting
+  S3-compatible env vars and running `pulumi login s3://...?endpoint=...`.
+  Mirrors the AWS S3 backend usage but points at Cloudflare R2 instead.
+  Use this after `pnpm install` and before any `pulumi up/destroy` step.
+
+inputs:
+  r2-access-key-id:
+    description: 'R2 access key ID (token-scoped to the Pulumi state bucket)'
+    required: true
+  r2-secret-access-key:
+    description: 'R2 secret access key (token-scoped to the Pulumi state bucket)'
+    required: true
+  cloudflare-account-id:
+    description: 'Cloudflare account ID (used to construct the R2 S3 endpoint)'
+    required: true
+  bucket-name:
+    description: 'R2 bucket holding the Pulumi state'
+    required: false
+    default: 'ice-nine-pulumi-state'
+  pulumi-version:
+    description: >
+      Pulumi CLI version to install. Pinned: v3.256.0 ('latest' as of
+      2026-08-09) broke R2 state writes with InvalidDigest — its vendored
+      aws-sdk sends flexible checksums the R2 S3 API rejects, and the
+      AWS_*_CHECKSUM_* env-var opt-out is not honored by the state backend.
+      Bump deliberately after verifying a pulumi up against the R2 backend.
+    required: false
+    default: '3.241.0'
+
+runs:
+  using: composite
+  steps:
+    - name: Install Pulumi CLI
+      uses: pulumi/actions@8582a9e8cc630786854029b4e09281acd6794b58 # v6
+      with:
+        pulumi-version: ${{ inputs.pulumi-version }}
+
+    - name: Configure R2 S3 env + pulumi login
+      shell: bash
+      env:
+        AWS_ACCESS_KEY_ID: ${{ inputs.r2-access-key-id }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.r2-secret-access-key }}
+        AWS_REGION: auto
+        AWS_DEFAULT_REGION: auto
+        CF_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        BUCKET: ${{ inputs.bucket-name }}
+      run: |
+        set -euo pipefail
+        ENDPOINT="https://${CF_ACCOUNT_ID}.r2.cloudflarestorage.com"
+        echo "Pulumi state backend: s3://${BUCKET} (endpoint ${ENDPOINT})"
+
+        # Persist for downstream steps in the same job.
+        # The two CHECKSUM vars disable the aws-sdk-go flexible-checksum
+        # defaults R2 rejects with `InvalidDigest` (Pulumi CLI >= 3.256
+        # vendored the newer SDK; per Cloudflare R2 S3-compat docs use
+        # WHEN_REQUIRED for both).
+        {
+          echo "AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}"
+          echo "AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}"
+          echo "AWS_REGION=auto"
+          echo "AWS_DEFAULT_REGION=auto"
+          echo "AWS_ENDPOINT_URL_S3=${ENDPOINT}"
+          echo "AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED"
+          echo "AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED"
+        } >> "$GITHUB_ENV"
+        export AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED
+        export AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED
+
+        pulumi login "s3://${BUCKET}?endpoint=${CF_ACCOUNT_ID}.r2.cloudflarestorage.com&region=auto&s3ForcePathStyle=true"

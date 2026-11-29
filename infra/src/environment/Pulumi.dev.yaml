@@ -1,0 +1,11 @@
+config:
+  ice-nine-environment:accountId: REPLACE_ME
+  ice-nine-environment:globalStackRef: organization/ice-nine-global/global
+  # Neon runs in PROJECT mode: Pulumi creates and owns a per-env project
+  # (ice-nine-dev) with `protect: true`. To use an existing external
+  # project instead (BRANCH mode), set BOTH of:
+  #   ice-nine-environment:neonProjectId: <project-id>
+  #   ice-nine-environment:neonParentBranchId: <br-...>
+  ice-nine-environment:r2Location: enam
+  # Optional — Coralogix team that owns the minted send-data key:
+  #   ice-nine-environment:coralogixTeamId: "<team-id>"

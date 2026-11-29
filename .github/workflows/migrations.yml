@@ -1,0 +1,80 @@
+name: migrations
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'packages/database/**'
+      - '.github/workflows/migrations.yml'
+
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      version:
+        required: false
+        default: latest
+        type: string
+
+permissions:
+  actions: write
+  contents: read
+  id-token: write
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_PULUMI_STATE_ACCESS_KEY_ID: ${{ secrets.R2_PULUMI_STATE_ACCESS_KEY_ID }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$R2_PULUMI_STATE_ACCESS_KEY_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping migrations - one or more required secrets are unset (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, R2_PULUMI_STATE_ACCESS_KEY_ID). See .github/SECRETS.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  migrate-up:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment == 'production' && 'production' || '' }}
+    needs: preflight
+    if: needs.preflight.outputs.ready == 'true'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ inputs.version || github.sha }}
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/pulumi-login
+        with:
+          r2-access-key-id: ${{ secrets.R2_PULUMI_STATE_ACCESS_KEY_ID }}
+          r2-secret-access-key: ${{ secrets.R2_PULUMI_STATE_SECRET_ACCESS_KEY }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Resolve Neon DB URL from Pulumi outputs
+        id: dburl
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          ENV_NAME="${{ inputs.environment || 'dev' }}"
+          cd infra/src/environment
+          pulumi stack select "organization/ice-nine-environment/${ENV_NAME}"
+          DATABASE_URL=$(pulumi stack output --show-secrets databaseUrl)
+          DIRECT_URL=$(pulumi stack output --show-secrets directUrl)
+          echo "::add-mask::${DATABASE_URL}"
+          echo "::add-mask::${DIRECT_URL}"
+          {
+            echo "DATABASE_URL=${DATABASE_URL}"
+            echo "DIRECT_URL=${DIRECT_URL}"
+          } >> "$GITHUB_ENV"
+
+      - name: Apply Prisma migrations
+        run: pnpm --filter @ice-nine/database migrate:deploy

@@ -1,0 +1,73 @@
+name: deploy-manually
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version identifier to deploy (sha, latest, prod, or tag)'
+        required: true
+        type: string
+      environment:
+        description: 'Target Cloudflare environment'
+        required: true
+        type: choice
+        default: dev
+        options:
+          - dev
+          - staging
+          - production
+      app:
+        description: 'App to deploy (all, api-app-1, web-app-1, worker-app-1, scheduler, agent-1, migrations)'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - api-app-1
+          - web-app-1
+          - worker-app-1
+          - scheduler
+          - agent-1
+          - migrations
+
+# Must cover everything deploy.yml (and its nested callees) requests — the
+# repo's default token permissions are read-only, and a called workflow
+# requesting more than its caller has fails the run with `startup_failure`.
+permissions:
+  actions: write
+  checks: write
+  contents: write
+  deployments: write
+  id-token: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ github.event.inputs.version }}
+      environment: ${{ github.event.inputs.environment }}
+      app: ${{ github.event.inputs.app }}
+    secrets: inherit
+
+  notify:
+    if: always()
+    needs: [deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/slack-notify
+        if: needs.deploy.result == 'failure'
+        with:
+          status: failure
+          workflow_name: 'Manual Deploy'
+          environment: ${{ github.event.inputs.environment }}
+          slack_token: ${{ secrets.SLACK_TOKEN }}
+      - uses: ./.github/actions/slack-notify
+        if: needs.deploy.result == 'success'
+        with:
+          status: success
+          workflow_name: 'Manual Deploy'
+          environment: ${{ github.event.inputs.environment }}
+          slack_token: ${{ secrets.SLACK_TOKEN }}

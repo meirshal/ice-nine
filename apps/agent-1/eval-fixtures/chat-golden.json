@@ -1,0 +1,20 @@
+{
+  "agentName": "chat",
+  "name": "chat-golden-v1",
+  "items": [
+    {
+      "input": {
+        "kind": "chat",
+        "v": 2,
+        "history": [],
+        "trigger": { "text": "Reply with exactly this single word and nothing else: pineapple." },
+        "model": "anthropic/claude-sonnet-4-5",
+        "workspaceSeed": { "files": {}, "totalBytes": 0 }
+      },
+      "expected": [
+        { "role": "assistant", "content": [{ "type": "text", "text": "pineapple" }] }
+      ],
+      "scoringMode": "llmJudge"
+    }
+  ]
+}

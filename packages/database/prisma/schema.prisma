@@ -1,0 +1,245 @@
+// ============================================================================
+// Database Schema - Single Source of Truth
+// ============================================================================
+// This schema is the single source of truth for all database models.
+// It generates a TypeScript client via prisma-client-js.
+//
+// After modifying this file:
+//   1. Run `pnpm db:generate` to regenerate the client
+//   2. Run `pnpm migrate:dev --name <description>` for schema changes
+// ============================================================================
+
+generator client {
+  provider        = "prisma-client-js"
+  // relationJoins: lets consumers opt into `relationLoadStrategy: 'join'`
+  // per-query (one SQL join instead of one round trip per include level) —
+  // used by evals-console, whose queries cross the WAN to Neon.
+  previewFeatures = ["relationJoins"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // Migrations/introspection go DIRECT to Neon (repo doctrine — pgbouncer's
+  // transaction pooling breaks prisma migrate's session advisory lock +
+  // multi-statement DDL). The CLI uses this; the runtime client ignores it.
+  // Every migrate caller must set DIRECT_URL (package scripts default it to
+  // DATABASE_URL so a direct-URL-only local flow keeps working).
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================================================
+// MODELS
+// ============================================================================
+
+model User {
+  id        String   @id @default(uuid()) @db.Uuid
+  email     String   @unique @db.VarChar(255)
+  name      String?  @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+// ============================================================================
+// Feedback loop — conversation archive, datasets, eval runs.
+// Payloads are JSONB in the OTel GenAI message shape (gen_ai.input.messages /
+// gen_ai.output.messages).
+// ============================================================================
+
+enum RunKind {
+  chat
+  workflow
+}
+
+enum SessionStatus {
+  active
+  completed
+  errored
+}
+
+enum ScoreTargetType {
+  trace
+  evalResult
+}
+
+enum ScoreSource {
+  human
+  llmJudge
+  exactMatch
+}
+
+enum CaseTier {
+  production
+  golden
+}
+
+enum ScoringMode {
+  exactMatch
+  llmJudge
+}
+
+enum CaseStatus {
+  active
+  retired
+}
+
+enum EvalTrigger {
+  cron
+  pr
+  manual
+}
+
+model AgentSession {
+  id          String        @id // Flue instanceId (chat) or runId (workflow)
+  agentName   String        @map("agent_name")
+  kind        RunKind
+  versionHash String        @map("version_hash")
+  gitSha      String        @map("git_sha")
+  model       String
+  payload     Json? // workflow trigger payload (run_start.payload), null for chat sessions
+  status      SessionStatus @default(active)
+  startedAt   DateTime      @map("started_at")
+  lastEventAt DateTime      @map("last_event_at")
+  traces      AgentTrace[]
+
+  @@index([agentName, startedAt])
+  @@map("agent_sessions")
+}
+
+// Workspace snapshot-on-archive. One row per (sessionId, turnId) the
+// workspace hash-changed on; chat promote uses T-1, workflow promote uses the
+// earliest session snapshot as best-effort seed.
+model WorkspaceSnapshot {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessionId    String   @map("session_id")
+  turnId       String   @map("turn_id")
+  files        Json // WorkspaceSeed['files'] shape
+  totalBytes   Int      @map("total_bytes")
+  contentHash  String   @map("content_hash")
+  truncated    Boolean  @default(false)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@unique([sessionId, turnId])
+  @@index([sessionId, createdAt])
+  @@map("workspace_snapshots")
+}
+
+model AgentTrace {
+  id                 String       @id @default(uuid()) @db.Uuid
+  sessionId          String       @map("session_id")
+  session            AgentSession @relation(fields: [sessionId], references: [id])
+  turnId             String       @map("turn_id") // Flue turnId
+  index              Int
+  otelTraceId        String?      @map("otel_trace_id")
+  systemInstructions Json?        @map("system_instructions")
+  inputMessages      Json         @map("input_messages")
+  outputMessages     Json         @map("output_messages")
+  tokensIn           Int?         @map("tokens_in")
+  tokensOut          Int?         @map("tokens_out")
+  model              String
+  createdAt          DateTime     @default(now()) @map("created_at")
+
+  @@unique([sessionId, turnId])
+  @@index([sessionId, index])
+  @@map("agent_traces")
+}
+
+model Score {
+  id         String          @id @default(uuid()) @db.Uuid
+  targetType ScoreTargetType @map("target_type")
+  targetId   String          @map("target_id") // AgentTrace.id or EvalResult.id
+  source     ScoreSource
+  name       String // "approval" | "quality"
+  value      Float // 0..1
+  correction Json? // human-edited final output, OTel message shape
+  comment    String?
+  createdBy  String          @map("created_by")
+  createdAt  DateTime        @default(now()) @map("created_at")
+
+  @@index([targetType, targetId])
+  @@map("scores")
+}
+
+model Dataset {
+  id        String        @id @default(uuid()) @db.Uuid
+  agentName String        @map("agent_name")
+  tier      CaseTier
+  name      String
+  version   Int           @default(1)
+  createdAt DateTime      @default(now()) @map("created_at")
+  items     DatasetItem[]
+
+  @@unique([agentName, tier, name])
+  @@map("datasets")
+}
+
+model DatasetItem {
+  id            String       @id @default(uuid()) @db.Uuid
+  datasetId     String       @map("dataset_id") @db.Uuid
+  dataset       Dataset      @relation(fields: [datasetId], references: [id])
+  sourceTraceId String?      @map("source_trace_id") // provenance only, NOT a live pointer
+  input         Json // frozen EpisodeInput (v2: chat history+trigger+seed | workflow payload+seed)
+  expected      Json // frozen expected final output (envelopes or structured)
+  scoringMode   ScoringMode  @map("scoring_mode")
+  status        CaseStatus   @default(active)
+  createdAt     DateTime     @default(now()) @map("created_at")
+  results       EvalResult[]
+
+  @@map("dataset_items")
+}
+
+model EvalRun {
+  id          String       @id @default(uuid()) @db.Uuid
+  trigger     EvalTrigger
+  gitRef      String       @map("git_ref")
+  startedAt   DateTime     @default(now()) @map("started_at")
+  completedAt DateTime?    @map("completed_at")
+  results     EvalResult[]
+
+  @@index([startedAt])
+  @@map("eval_runs")
+}
+
+// ============================================================================
+// Human review gate — the workflow's output is a proposal, not
+// truth, until a person approves it. One row per order-extraction run.
+// ============================================================================
+
+enum ReviewStatus {
+  pending
+  approved
+}
+
+model ExtractionReview {
+  id              String       @id @default(uuid()) @db.Uuid
+  runId           String       @map("run_id") // Flue workflow runId (ctx.id)
+  sourceSessionId String?      @map("source_session_id") // AgentSession.id when the archive captured the run
+  result          Json // ExtractionResult: { jobs, gaps, warnings, quotable, summary }
+  status          ReviewStatus @default(pending)
+  corrections     Json? // Array<{ jobId, field, value }> — the operator's per-field edits
+  decidedBy       String?      @map("decided_by")
+  decidedAt       DateTime?    @map("decided_at")
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  @@index([status, createdAt])
+  @@map("extraction_reviews")
+}
+
+model EvalResult {
+  id        String      @id @default(uuid()) @db.Uuid
+  evalRunId String      @map("eval_run_id") @db.Uuid
+  evalRun   EvalRun     @relation(fields: [evalRunId], references: [id])
+  itemId    String      @map("item_id") @db.Uuid
+  item      DatasetItem @relation(fields: [itemId], references: [id])
+  output    Json // what the agent produced this time
+  tokensIn  Int         @map("tokens_in")
+  tokensOut Int         @map("tokens_out")
+  model     String
+  pass      Boolean
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  @@unique([evalRunId, itemId]) // idempotent upsert key
+  @@map("eval_results")
+}

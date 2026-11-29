@@ -1,0 +1,51 @@
+name: Detect Changed Services
+description: >
+  Uses pnpm's dependency graph (via `sdlc detect-changes`) to compute which
+  Cloudflare Workers / packages are affected by changes since a given base ref.
+  Requires checkout with fetch-depth: 0 and the JS toolchain (./setup action)
+  to be configured before calling this action.
+
+inputs:
+  base_ref:
+    description: 'Git ref to diff against (e.g. origin/main, prod)'
+    required: true
+
+outputs:
+  web-app-1:
+    description: 'true if web-app-1 (Next.js / web Worker) changed'
+    value: ${{ steps.detect.outputs.web-app-1 }}
+  api-app-1:
+    description: 'true if api-app-1 (API Worker) changed'
+    value: ${{ steps.detect.outputs.api-app-1 }}
+  worker-app-1:
+    description: 'true if worker-app-1 (queue consumer Worker) changed'
+    value: ${{ steps.detect.outputs.worker-app-1 }}
+  scheduler:
+    description: 'true if scheduler (cron Worker) changed'
+    value: ${{ steps.detect.outputs.scheduler }}
+  agent-1:
+    description: 'true if agent-1 (AI agent Worker) changed'
+    value: ${{ steps.detect.outputs.agent-1 }}
+  migrations:
+    description: 'true if database package changed (Prisma migrations / schema)'
+    value: ${{ steps.detect.outputs.migrations }}
+  services:
+    description: >
+      Space-separated list of changed services
+      (e.g. "web-app-1 api-app-1").
+    value: ${{ steps.detect.outputs.services }}
+
+runs:
+  using: composite
+  steps:
+    - id: detect
+      shell: bash
+      env:
+        BASE_REF: ${{ inputs.base_ref }}
+      run: |
+        set -euo pipefail
+        echo "Detecting changes against: $BASE_REF"
+        # `--format github` emits the key=value lines GITHUB_OUTPUT expects,
+        # matching the outputs declared above (web-app-1 ... services).
+        node packages/dev-tools/bin/sdlc.js detect-changes \
+          --base "$BASE_REF" --format github | tee -a "$GITHUB_OUTPUT"

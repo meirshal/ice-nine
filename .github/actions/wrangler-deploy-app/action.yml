@@ -1,0 +1,87 @@
+name: Wrangler Deploy App
+description: >
+  Deploys a single app (Cloudflare Worker) to a given environment. Generates
+  the per-env wrangler block from Pulumi outputs (via `sdlc generate-wrangler-env`)
+  and then invokes `cloudflare/wrangler-action@v3` against the app's directory.
+  Optionally uploads a list of secret env vars to the Worker via wrangler's
+  `secrets:` block.
+
+inputs:
+  app:
+    description: 'App directory under apps/, e.g. api-app-1, web-app-1, worker-app-1, scheduler'
+    required: true
+  env:
+    description: 'Wrangler environment / slug to deploy (e.g. dev, staging, prod, pr-123)'
+    required: true
+  pulumi-outputs-path:
+    description: >
+      Path to a JSON file containing `pulumi stack output --json`. Passed to
+      `sdlc generate-wrangler-env` so wrangler.jsonc gets the env block.
+    required: false
+    default: ''
+  cloudflare-api-token:
+    description: 'Cloudflare API token (Workers + R2 + KV + Queues scope)'
+    required: true
+  cloudflare-account-id:
+    description: 'Cloudflare account ID'
+    required: true
+  secrets:
+    description: >
+      Newline-separated list of secret NAMES that wrangler-action should
+      upload to the Worker via `wrangler secret put`. The values must be
+      present in `env:` on the caller (passed through `secrets-env` or just
+      set on this composite action's invocation).
+    required: false
+    default: ''
+  wrangler-version:
+    description: 'Wrangler version to use'
+    required: false
+    default: '4'
+
+runs:
+  using: composite
+  steps:
+    - name: Generate wrangler env block from Pulumi outputs
+      if: inputs.pulumi-outputs-path != ''
+      shell: bash
+      env:
+        PULUMI_OUTPUTS_PATH: ${{ inputs.pulumi-outputs-path }}
+      run: |
+        set -euo pipefail
+        echo "Generating wrangler env block for app=${{ inputs.app }} slug=${{ inputs.env }}"
+        node packages/dev-tools/bin/sdlc.js generate-wrangler-env \
+          --app "${{ inputs.app }}" \
+          --slug "${{ inputs.env }}" \
+          --pulumi-outputs "${PULUMI_OUTPUTS_PATH}"
+
+    # sdlc deploy is the SAME code path previews use. It handles the apps a
+    # bare `wrangler deploy --env` gets wrong: web-app-1 resolves its env at
+    # BUILD time (CLOUDFLARE_ENV; --env on deploy is silently ignored) and
+    # agent-1 deploys a flue-built bundle after clearing .wrangler redirects.
+    - name: Deploy via sdlc
+      shell: bash
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+      run: node packages/dev-tools/bin/sdlc.js deploy --app "${{ inputs.app }}" --env "${{ inputs.env }}"
+
+    - name: Upload worker secrets
+      if: inputs.secrets != ''
+      shell: bash
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        SECRET_NAMES: ${{ inputs.secrets }}
+      run: |
+        set -euo pipefail
+        WORKER="ice-nine-${{ inputs.app }}-${{ inputs.env }}"
+        while IFS= read -r name; do
+          name="$(echo "$name" | xargs)"
+          [ -z "$name" ] && continue
+          val="${!name:-}"
+          if [ -z "$val" ]; then
+            echo "skipping $name (empty — an empty secret is worse than none)"
+            continue
+          fi
+          printf '%s' "$val" | npx wrangler secret put "$name" --name "$WORKER"
+        done <<< "$SECRET_NAMES"

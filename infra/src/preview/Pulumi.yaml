@@ -1,0 +1,19 @@
+name: ice-nine-preview
+description: |
+  Per-PR ephemeral preview environment.
+
+  Stack instance name: preview-pr-<N> (one per open PR).
+
+  Owns (per PR):
+    - Neon branch forked from staging (via local.Command -> REST)
+    - cloudflare.HyperdriveConfig pointed at the preview branch
+    - cloudflare.WorkersCustomDomain for preview-pr-<N>.<root>
+    - cloudflare.ZeroTrustAccessApplication + Policy for the preview hostname
+
+  CI lifecycle:
+    open    -> pulumi stack init preview-pr-<N> ; pulumi up
+    close   -> pulumi destroy ; pulumi stack rm
+runtime:
+  name: nodejs
+  options:
+    typescript: true

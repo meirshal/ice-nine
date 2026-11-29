@@ -1,0 +1,108 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ice-nine-scheduler",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "logpush": true,
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["0 9 * * *", "*/30 * * * *", "*/5 * * * *", "30 5 * * *"] },
+  "queues": {
+    "producers": [
+      { "binding": "MAIN_QUEUE", "queue": "ice-nine-main-dev" },
+      { "binding": "MAIN_QUEUE_DLQ", "queue": "ice-nine-main-dev-dlq" }
+    ]
+  },
+  "vars": {
+    "INFR_ENV": "dev",
+    "NODE_ENV": "development",
+    "BYPASS_CRONS": "false",
+    "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+    "OTEL_SERVICE_NAME": "scheduler",
+    "OTEL_TRACES_SAMPLE_RATE": "1",
+    "CF_ACCOUNT_ID": "REPLACE_ME_CF_ACCOUNT_ID"
+  },
+  "env": {
+    "staging": {
+      "vars": {
+        "INFR_ENV": "staging",
+        "NODE_ENV": "staging",
+        "BYPASS_CRONS": "false",
+        "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+        "OTEL_SERVICE_NAME": "scheduler",
+        "OTEL_TRACES_SAMPLE_RATE": "1",
+        "CF_ACCOUNT_ID": "REPLACE_ME_CF_ACCOUNT_ID"
+      },
+      "triggers": { "crons": ["0 9 * * *", "*/30 * * * *", "*/5 * * * *", "30 5 * * *"] },
+      "queues": {
+        "producers": [
+          { "binding": "MAIN_QUEUE", "queue": "ice-nine-main-staging" },
+          { "binding": "MAIN_QUEUE_DLQ", "queue": "ice-nine-main-staging-dlq" }
+        ]
+      }
+    },
+    "production": {
+      "vars": {
+        "INFR_ENV": "prod",
+        "NODE_ENV": "production",
+        "BYPASS_CRONS": "false",
+        "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+        "OTEL_SERVICE_NAME": "scheduler",
+        "OTEL_TRACES_SAMPLE_RATE": "1",
+        "CF_ACCOUNT_ID": "REPLACE_ME_CF_ACCOUNT_ID"
+      },
+      "triggers": { "crons": ["0 9 * * *", "*/30 * * * *", "*/5 * * * *", "30 5 * * *"] },
+      "queues": {
+        "producers": [
+          { "binding": "MAIN_QUEUE", "queue": "ice-nine-main-prod" },
+          { "binding": "MAIN_QUEUE_DLQ", "queue": "ice-nine-main-prod-dlq" }
+        ]
+      }
+    },
+    "preview-pr-0": {
+      "vars": {
+        "INFR_ENV": "preview-pr-0",
+        "NODE_ENV": "preview",
+        "BYPASS_CRONS": "true",
+        "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+        "OTEL_SERVICE_NAME": "scheduler",
+        "OTEL_TRACES_SAMPLE_RATE": "1",
+        "CF_ACCOUNT_ID": "REPLACE_ME_CF_ACCOUNT_ID"
+      },
+      "triggers": { "crons": [] },
+      "queues": {
+        "producers": [
+          { "binding": "MAIN_QUEUE", "queue": "ice-nine-main-preview-pr-0" },
+          { "binding": "MAIN_QUEUE_DLQ", "queue": "ice-nine-main-preview-pr-0-dlq" }
+        ]
+      }
+    }
+  }
+
+  // Shared env template (consumed by `sdlc generate-wrangler-env`). CI
+  // regenerates env.<slug> from THIS block on EVERY deploy — dev/staging/prod
+  // included, not just previews — so every cron and var must live here or it
+  // silently vanishes at deploy time. Preview safety comes from the
+  // INFR_ENV-based gate in src/index.ts, not from omitting crons.
+  // __preview_template:start
+  // {
+  //   "name": "ice-nine-scheduler-{{SLUG}}",
+  //   "vars": {
+  //     "INFR_ENV": "{{INFR_ENV}}",
+  //     "NODE_ENV": "preview",
+  //     "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+  //     "OTEL_SERVICE_NAME": "scheduler",
+  //     "OTEL_TRACES_SAMPLE_RATE": "1",
+  //     "CF_ACCOUNT_ID": "REPLACE_ME_CF_ACCOUNT_ID"
+  //   },
+  //   "triggers": { "crons": ["0 9 * * *", "*/30 * * * *", "*/5 * * * *", "30 5 * * *"] },
+  //   "queues": {
+  //     "producers": [
+  //       { "binding": "MAIN_QUEUE", "queue": "{{QUEUE_NAME}}" },
+  //       { "binding": "MAIN_QUEUE_DLQ", "queue": "{{DLQ_NAME}}" }
+  //     ]
+  //   }
+  // }
+  // __preview_template:end
+}

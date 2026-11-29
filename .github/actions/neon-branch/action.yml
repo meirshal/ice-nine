@@ -1,0 +1,56 @@
+name: Neon Branch Lifecycle
+description: >
+  Thin wrapper around `sdlc neon` for creating / deleting / inspecting a Neon
+  branch keyed off a PR number. Outputs the connection URLs so downstream
+  steps (migrations, wrangler deploy) can wire them in without re-querying
+  Neon. Requires the JS toolchain to be installed (./.github/actions/setup).
+
+inputs:
+  action:
+    description: 'One of: create, delete, url'
+    required: true
+  pr-number:
+    description: 'Pull request number; used to derive the branch name preview/pr-<n>'
+    required: true
+  neon-api-key:
+    description: 'Neon API key'
+    required: true
+  neon-project-id:
+    description: 'Neon project ID containing the parent branch'
+    required: true
+  parent:
+    description: 'Parent branch to fork from (default: main)'
+    required: false
+    default: 'main'
+
+outputs:
+  branch_id:
+    description: 'Neon branch ID'
+    value: ${{ steps.run.outputs.branch_id }}
+  db_url:
+    description: 'Direct (unpooled) Neon connection URL'
+    value: ${{ steps.run.outputs.db_url }}
+  db_url_pooled:
+    description: 'Pooled (PgBouncer) Neon connection URL'
+    value: ${{ steps.run.outputs.db_url_pooled }}
+  host:
+    description: 'Neon endpoint host'
+    value: ${{ steps.run.outputs.host }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        NEON_API_KEY: ${{ inputs.neon-api-key }}
+        NEON_PROJECT_ID: ${{ inputs.neon-project-id }}
+        PARENT_BRANCH: ${{ inputs.parent }}
+      run: |
+        set -euo pipefail
+        ACTION="${{ inputs.action }}"
+        PR_NUMBER="${{ inputs.pr-number }}"
+        echo "Running 'sdlc neon $ACTION' for PR #${PR_NUMBER} (parent=${PARENT_BRANCH})"
+        node packages/dev-tools/bin/sdlc.js neon "$ACTION" \
+          --pr "$PR_NUMBER" \
+          --parent "$PARENT_BRANCH" >> "$GITHUB_OUTPUT"

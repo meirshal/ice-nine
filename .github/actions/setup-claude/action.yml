@@ -1,0 +1,52 @@
+name: 'Setup Claude Code'
+description: >
+  Install toolchain and set up Claude Code with MCP servers. Cloudflare
+  variant: drops AWS OIDC role assumption and uses ANTHROPIC_API_KEY
+  directly instead of Bedrock.
+
+inputs:
+  linear-api-key:
+    description: 'Linear API key for MCP server authentication (optional — Linear MCP is skipped when empty)'
+    required: false
+    default: ''
+  anthropic-api-key:
+    description: 'Anthropic API key for Claude Code'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      with:
+        version: '9.15.4'
+
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: '22'
+        cache: 'pnpm'
+
+    - name: Install dependencies
+      shell: bash
+      # Browser downloads are skipped here on purpose. A browser binary is
+      # tied to the runner's OS image, so downloading one during every
+      # install made every workflow depend on Playwright supporting the
+      # current `ubuntu-latest` (live-caught: the 26.04 image rollout failed
+      # all scheduled workflows at this step). run-system-tests.yml installs
+      # its browser explicitly.
+      run: PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm install --frozen-lockfile
+
+    - name: Install Claude Code
+      shell: bash
+      run: npm install -g @anthropic-ai/claude-code
+
+    - name: Configure MCP servers
+      shell: bash
+      run: |
+        if [ -n "${{ inputs.linear-api-key }}" ]; then
+          claude mcp add linear-server https://mcp.linear.app/mcp \
+            -t http -H "Authorization: Bearer ${{ inputs.linear-api-key }}"
+        fi
+        claude mcp add context7 -- npx -y @upstash/context7-mcp@latest
+        claude mcp add playwright -- npx -y @playwright/mcp@latest
+

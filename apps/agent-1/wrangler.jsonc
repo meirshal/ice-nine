@@ -1,0 +1,193 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ice-nine-agent-1",
+  "main": "src/app.ts",
+  "compatibility_date": "2026-06-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "logpush": true,
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "placement": { "mode": "smart" },
+
+  // Worker Loader binding required by @cloudflare/shell for the codemode
+  // sandbox.
+  "worker_loaders": [{ "binding": "LOADER" }],
+
+  // Durable Object bindings + migrations.
+  // Flue's CLI auto-emits two of the three bindings the runtime needs:
+  //   - `Chat` (class `Chat`, from agent name "chat" → PascalCase)
+  //   - `FLUE_WORKFLOW_PERIODIC_SUMMARY` (class `PeriodicSummaryWorkflow`,
+  //     from workflow name "periodic-summary" → FLUE_WORKFLOW_<UPPER_SNAKE>)
+  // The third one (`FLUE_REGISTRY` → class `FlueRegistry`, the shared run
+  // registry from `@flue/runtime/cloudflare`) is declared below because Flue
+  // does not auto-emit it; the runtime expects it under exactly that name.
+  "durable_objects": {
+    "bindings": [
+      { "name": "FLUE_REGISTRY", "class_name": "FlueRegistry" }
+    ]
+  },
+
+  // v1 is the original AgentOne / AgentOneMcp installation (kept for
+  // monotonicity — never delete a past migration tag). v2 replaces those
+  // classes with the Flue CLI-generated SQLite classes.
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["AgentOne", "AgentOneMcp"] },
+    {
+      "tag": "v2",
+      "deleted_classes": ["AgentOne", "AgentOneMcp"],
+      "new_sqlite_classes": ["FlueRegistry", "Chat", "PeriodicSummaryWorkflow"]
+    },
+    // Flue generates one DO class per workflow (name → PascalCase + "Workflow").
+    // Every NEW workflow needs a migration tag declaring its class, or
+    // `wrangler deploy` fails with code 10061 (caught by the PR #37 preview).
+    { "tag": "v3", "new_sqlite_classes": ["EvalRunWorkflow"] },
+    // v4 installed the TEMPORARY replay-spike workflow's class; v5 removes
+    // it (tags must stay monotonic — never delete a past migration tag).
+    { "tag": "v4", "new_sqlite_classes": ["ReplaySpikeWorkflow"] },
+    { "tag": "v5", "deleted_classes": ["ReplaySpikeWorkflow"] },
+    // v6 installs the order-extraction workflow's generated DO class.
+    { "tag": "v6", "new_sqlite_classes": ["OrderExtractionWorkflow"] }
+  ],
+
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "REPLACE_ME_HYPERDRIVE_ID",
+      "localConnectionString": "postgresql://postgres:postgres@localhost:5432/ice_nine_dev"
+    }
+  ],
+
+  "r2_buckets": [
+    { "binding": "BUCKET", "bucket_name": "ice-nine-agent-1-dev" }
+  ],
+
+  "queues": {
+    "producers": [
+      { "binding": "MAIN_QUEUE", "queue": "ice-nine-main-dev" }
+    ]
+  },
+
+  "kv_namespaces": [
+    { "binding": "KV", "id": "REPLACE_ME_KV_ID" }
+  ],
+
+  "vars": {
+    "INFR_ENV": "dev",
+    "CF_ACCESS_TEAM": "your-team",
+    "CF_ACCESS_AUD": "your-agent-1-aud",
+    "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+    "OTEL_SERVICE_NAME": "agent-1",
+    "OTEL_TRACES_SAMPLE_RATE": "1",
+    "OTEL_GENAI_CAPTURE_CONTENT": "false",
+    "ARCHIVE_ENABLED": "true",
+    "EVAL_MAX_CASES": "50",
+    "EVAL_TOKEN_BUDGET": "500000",
+    "EVAL_EPISODE_TIMEOUT_MS": "180000"
+  },
+
+  "env": {
+    "staging": {
+      "name": "ice-nine-agent-1-staging",
+      "vars": {
+        "INFR_ENV": "staging",
+        "CF_ACCESS_TEAM": "your-team",
+        "CF_ACCESS_AUD": "your-staging-agent-1-aud",
+        "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+        "OTEL_SERVICE_NAME": "agent-1",
+        "OTEL_TRACES_SAMPLE_RATE": "1",
+        "OTEL_GENAI_CAPTURE_CONTENT": "false",
+        "ARCHIVE_ENABLED": "true",
+        "EVAL_MAX_CASES": "50",
+        "EVAL_TOKEN_BUDGET": "500000",
+        "EVAL_EPISODE_TIMEOUT_MS": "180000"
+      },
+      "worker_loaders": [{ "binding": "LOADER" }],
+      "hyperdrive": [
+        { "binding": "HYPERDRIVE", "id": "REPLACE_ME_HYPERDRIVE_ID_STAGING" }
+      ],
+      "r2_buckets": [
+        { "binding": "BUCKET", "bucket_name": "ice-nine-agent-1-staging" }
+      ],
+      "queues": {
+        "producers": [
+          { "binding": "MAIN_QUEUE", "queue": "ice-nine-main-staging" }
+        ]
+      },
+      "kv_namespaces": [
+        { "binding": "KV", "id": "REPLACE_ME_KV_ID_STAGING" }
+      ]
+    },
+    "production": {
+      "name": "ice-nine-agent-1-prod",
+      "vars": {
+        "INFR_ENV": "prod",
+        "CF_ACCESS_TEAM": "your-team",
+        "CF_ACCESS_AUD": "your-prod-agent-1-aud",
+        "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+        "OTEL_SERVICE_NAME": "agent-1",
+        "OTEL_TRACES_SAMPLE_RATE": "1",
+        "OTEL_GENAI_CAPTURE_CONTENT": "false",
+        "ARCHIVE_ENABLED": "true",
+        "EVAL_MAX_CASES": "50",
+        "EVAL_TOKEN_BUDGET": "500000",
+        "EVAL_EPISODE_TIMEOUT_MS": "180000"
+      },
+      "worker_loaders": [{ "binding": "LOADER" }],
+      "hyperdrive": [
+        { "binding": "HYPERDRIVE", "id": "REPLACE_ME_HYPERDRIVE_ID_PROD" }
+      ],
+      "r2_buckets": [
+        { "binding": "BUCKET", "bucket_name": "ice-nine-agent-1-prod" }
+      ],
+      "queues": {
+        "producers": [
+          { "binding": "MAIN_QUEUE", "queue": "ice-nine-main-prod" }
+        ]
+      },
+      "kv_namespaces": [
+        { "binding": "KV", "id": "REPLACE_ME_KV_ID_PROD" }
+      ]
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Per-PR preview env template (consumed by `sdlc generate-wrangler-env`).
+  // The generator strips the `// ` prefix, parses the JSON, substitutes
+  // {{PLACEHOLDER}} tokens from Pulumi outputs, and writes the result under
+  // `env.<slug>` in this file. Bindings do NOT inherit from the top-level
+  // config so every per-PR binding is restated.
+  // ---------------------------------------------------------------------------
+  // __preview_template:start
+  // {
+  //   "name": "ice-nine-agent-1-{{SLUG}}",
+  //   "vars": {
+  //     "INFR_ENV": "{{INFR_ENV}}",
+  //     "CF_ACCESS_TEAM": "https://{{TEAM_DOMAIN}}",
+  //     "CF_ACCESS_AUD": "{{API_AUD}}",
+  //     "CORALOGIX_DOMAIN": "eu2.coralogix.com",
+  //     "OTEL_SERVICE_NAME": "agent-1",
+  //     "OTEL_TRACES_SAMPLE_RATE": "1",
+  //     "OTEL_GENAI_CAPTURE_CONTENT": "false",
+  //     "ARCHIVE_ENABLED": "true",
+  //     "EVAL_MAX_CASES": "50",
+  //     "EVAL_TOKEN_BUDGET": "500000",
+  //     "EVAL_EPISODE_TIMEOUT_MS": "180000"
+  //   },
+  //   "worker_loaders": [{ "binding": "LOADER" }],
+  //   "hyperdrive": [
+  //     { "binding": "HYPERDRIVE", "id": "{{HYPERDRIVE_ID}}" }
+  //   ],
+  //   "r2_buckets": [
+  //     { "binding": "BUCKET", "bucket_name": "{{AGENT_ONE_R2_BUCKET_NAME}}" }
+  //   ],
+  //   "queues": {
+  //     "producers": [
+  //       { "binding": "MAIN_QUEUE", "queue": "{{QUEUE_NAME}}" }
+  //     ]
+  //   },
+  //   "kv_namespaces": [
+  //     { "binding": "KV", "id": "{{AGENT_ONE_KV_ID}}" }
+  //   ]
+  // }
+  // __preview_template:end
+}

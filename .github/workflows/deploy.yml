@@ -1,0 +1,403 @@
+name: deploy
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Git ref / sha / version identifier to deploy (sha, latest, prod)'
+        required: true
+        type: string
+      environment:
+        description: 'Cloudflare wrangler env (dev / staging / production)'
+        required: true
+        type: string
+      app:
+        description: >
+          App(s) to deploy. Accepts "all" or a space-separated list pulled
+          from `sdlc detect-changes`. Recognized names: api-app-1,
+          web-app-1, worker-app-1, scheduler, agent-1, migrations.
+        required: false
+        type: string
+        default: 'all'
+
+# NOTE: this list must cover every permission requested by the reusable
+# workflows this one calls (migrations.yml, run-system-tests.yml) — a called
+# workflow requesting a permission its caller lacks fails the ENTIRE run of
+# the top-level caller with `startup_failure` and no error message.
+# `checks: write` is here for run-system-tests.yml's test reporter.
+permissions:
+  actions: write
+  checks: write
+  contents: write
+  deployments: write
+  id-token: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  # ----------------------------------------------------------------
+  # Resolve version + decide which apps to deploy.
+  # ----------------------------------------------------------------
+  set-version:
+    runs-on: ubuntu-latest
+    outputs:
+      resolved_version: ${{ steps.set-version.outputs.resolved_version }}
+      should_deploy_web_app_1: ${{ steps.parse-packages.outputs.should_deploy_web_app_1 }}
+      should_deploy_api_app_1: ${{ steps.parse-packages.outputs.should_deploy_api_app_1 }}
+      should_deploy_worker_app_1: ${{ steps.parse-packages.outputs.should_deploy_worker_app_1 }}
+      should_deploy_scheduler: ${{ steps.parse-packages.outputs.should_deploy_scheduler }}
+      should_deploy_agent_1: ${{ steps.parse-packages.outputs.should_deploy_agent_1 }}
+      should_deploy_migrations: ${{ steps.parse-packages.outputs.should_deploy_migrations }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+
+      - id: set-version
+        name: Set version
+        run: |
+          git pull --tags --force
+          VERSION="${{ inputs.version }}"
+          if [[ "$VERSION" == "latest" ]]; then
+            resolved_version=$(git rev-parse latest)
+            echo "resolved_version=$resolved_version" >> "$GITHUB_OUTPUT"
+          else
+            echo "resolved_version=$VERSION" >> "$GITHUB_OUTPUT"
+          fi
+
+      - id: parse-packages
+        name: Parse packages
+        run: |
+          PACKAGE="${{ inputs.app }}"
+          if [ "$PACKAGE" = "all" ] || [ -z "$PACKAGE" ]; then
+            echo "should_deploy_web_app_1=true" >> "$GITHUB_OUTPUT"
+            echo "should_deploy_api_app_1=true" >> "$GITHUB_OUTPUT"
+            echo "should_deploy_worker_app_1=true" >> "$GITHUB_OUTPUT"
+            echo "should_deploy_scheduler=true" >> "$GITHUB_OUTPUT"
+            echo "should_deploy_agent_1=true" >> "$GITHUB_OUTPUT"
+            echo "should_deploy_migrations=true" >> "$GITHUB_OUTPUT"
+          else
+            [[ "$PACKAGE" == *web-app-1* ]]    && echo "should_deploy_web_app_1=true"    >> "$GITHUB_OUTPUT" || echo "should_deploy_web_app_1=false"    >> "$GITHUB_OUTPUT"
+            [[ "$PACKAGE" == *api-app-1* ]]    && echo "should_deploy_api_app_1=true"    >> "$GITHUB_OUTPUT" || echo "should_deploy_api_app_1=false"    >> "$GITHUB_OUTPUT"
+            [[ "$PACKAGE" == *worker-app-1* ]] && echo "should_deploy_worker_app_1=true" >> "$GITHUB_OUTPUT" || echo "should_deploy_worker_app_1=false" >> "$GITHUB_OUTPUT"
+            [[ "$PACKAGE" == *scheduler* ]]    && echo "should_deploy_scheduler=true"    >> "$GITHUB_OUTPUT" || echo "should_deploy_scheduler=false"    >> "$GITHUB_OUTPUT"
+            [[ "$PACKAGE" == *agent-1* ]]      && echo "should_deploy_agent_1=true"      >> "$GITHUB_OUTPUT" || echo "should_deploy_agent_1=false"      >> "$GITHUB_OUTPUT"
+            [[ "$PACKAGE" == *migrations* ]]   && echo "should_deploy_migrations=true"   >> "$GITHUB_OUTPUT" || echo "should_deploy_migrations=false"   >> "$GITHUB_OUTPUT"
+          fi
+
+  # ----------------------------------------------------------------
+  # Pulumi up for the target environment. Persist outputs so the
+  # per-app deploy jobs can hydrate wrangler.jsonc env blocks.
+  # ----------------------------------------------------------------
+  pulumi-up:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment == 'production' && 'production' || '' }}
+    needs: set-version
+    outputs:
+      stack: ${{ steps.up.outputs.stack }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.set-version.outputs.resolved_version }}
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/pulumi-login
+        with:
+          r2-access-key-id: ${{ secrets.R2_PULUMI_STATE_ACCESS_KEY_ID }}
+          r2-secret-access-key: ${{ secrets.R2_PULUMI_STATE_SECRET_ACCESS_KEY }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # Shared stack rides every deploy: cross-env resources (logs bucket,
+      # Logpush, the per-project cost dashboard) stay reconciled with the
+      # committed source — see docs/cost-monitoring.md.
+      - name: Pulumi up shared stack
+        uses: pulumi/actions@8582a9e8cc630786854029b4e09281acd6794b58 # v6
+        with:
+          command: up
+          stack-name: organization/ice-nine-shared/shared
+          work-dir: infra/src/shared
+          upsert: true
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CORALOGIX_API_KEY: ${{ secrets.CORALOGIX_API_KEY }}
+          CORALOGIX_ENV: EU2
+
+      - name: Pulumi up environment stack
+        id: up
+        uses: pulumi/actions@8582a9e8cc630786854029b4e09281acd6794b58 # v6
+        with:
+          command: up
+          stack-name: organization/ice-nine-environment/${{ inputs.environment }}
+          work-dir: infra/src/environment
+          upsert: true
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+          CORALOGIX_API_KEY: ${{ secrets.CORALOGIX_API_KEY }}
+          CORALOGIX_ENV: EU2
+          CORALOGIX_TEAM_ID: ${{ secrets.CORALOGIX_TEAM_ID }}
+
+      - name: Export Pulumi outputs
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          mkdir -p .pulumi-outputs
+          (cd infra/src/environment && pulumi stack output --json --show-secrets) \
+            > ".pulumi-outputs/${{ inputs.environment }}.json"
+          echo "stack=organization/ice-nine-environment/${{ inputs.environment }}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Pulumi outputs artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pulumi-outputs-${{ inputs.environment }}
+          path: .pulumi-outputs/${{ inputs.environment }}.json
+          retention-days: 7
+
+  # ----------------------------------------------------------------
+  # Run Prisma migrations against the env's Neon DB.
+  # The DATABASE_URL comes from the Pulumi outputs we just exported.
+  # ----------------------------------------------------------------
+  migrations:
+    if: needs.set-version.outputs.should_deploy_migrations == 'true'
+    needs:
+      - set-version
+      - pulumi-up
+    uses: ./.github/workflows/migrations.yml
+    with:
+      environment: ${{ inputs.environment }}
+      version: ${{ needs.set-version.outputs.resolved_version }}
+    secrets: inherit
+
+  deploy-web-app-1:
+    if: >
+      !cancelled() &&
+      !contains(needs.*.result, 'failure') &&
+      needs.set-version.outputs.should_deploy_web_app_1 == 'true'
+    needs:
+      - set-version
+      - pulumi-up
+      - migrations
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment == 'production' && 'production' || '' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.set-version.outputs.resolved_version }}
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: pulumi-outputs-${{ inputs.environment }}
+          path: .pulumi-outputs
+      - name: Load Coralogix send-data key
+        run: |
+          KEY=$(jq -r '.coralogixSendDataKey // empty' ".pulumi-outputs/${{ inputs.environment }}.json")
+          if [ -n "$KEY" ]; then
+            echo "::add-mask::$KEY"
+            echo "CORALOGIX_SEND_DATA_KEY=$KEY" >> "$GITHUB_ENV"
+          fi
+      - uses: ./.github/actions/wrangler-deploy-app
+        env:
+          # sourced from the environment stack's Pulumi outputs (task 13
+          # mints per-env send-data keys), not a GH secret; masked at export.
+          CORALOGIX_SEND_DATA_KEY: ${{ env.CORALOGIX_SEND_DATA_KEY }}
+        with:
+          app: web-app-1
+          env: ${{ inputs.environment }}
+          pulumi-outputs-path: .pulumi-outputs/${{ inputs.environment }}.json
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          secrets: |
+            CORALOGIX_SEND_DATA_KEY
+
+  deploy-api-app-1:
+    if: >
+      !cancelled() &&
+      !contains(needs.*.result, 'failure') &&
+      needs.set-version.outputs.should_deploy_api_app_1 == 'true'
+    needs:
+      - set-version
+      - pulumi-up
+      - migrations
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment == 'production' && 'production' || '' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.set-version.outputs.resolved_version }}
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: pulumi-outputs-${{ inputs.environment }}
+          path: .pulumi-outputs
+      - name: Load Coralogix send-data key
+        run: |
+          KEY=$(jq -r '.coralogixSendDataKey // empty' ".pulumi-outputs/${{ inputs.environment }}.json")
+          if [ -n "$KEY" ]; then
+            echo "::add-mask::$KEY"
+            echo "CORALOGIX_SEND_DATA_KEY=$KEY" >> "$GITHUB_ENV"
+          fi
+      - uses: ./.github/actions/wrangler-deploy-app
+        env:
+          DESCOPE_CLIENT_SECRET: ${{ secrets.DESCOPE_CLIENT_SECRET }}
+          CORALOGIX_SEND_DATA_KEY: ${{ env.CORALOGIX_SEND_DATA_KEY }}
+        with:
+          app: api-app-1
+          env: ${{ inputs.environment }}
+          pulumi-outputs-path: .pulumi-outputs/${{ inputs.environment }}.json
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          secrets: |
+            DESCOPE_CLIENT_SECRET
+            CORALOGIX_SEND_DATA_KEY
+
+  deploy-worker-app-1:
+    if: >
+      !cancelled() &&
+      !contains(needs.*.result, 'failure') &&
+      needs.set-version.outputs.should_deploy_worker_app_1 == 'true'
+    needs:
+      - set-version
+      - pulumi-up
+      - migrations
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment == 'production' && 'production' || '' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.set-version.outputs.resolved_version }}
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: pulumi-outputs-${{ inputs.environment }}
+          path: .pulumi-outputs
+      - name: Load Coralogix send-data key
+        run: |
+          KEY=$(jq -r '.coralogixSendDataKey // empty' ".pulumi-outputs/${{ inputs.environment }}.json")
+          if [ -n "$KEY" ]; then
+            echo "::add-mask::$KEY"
+            echo "CORALOGIX_SEND_DATA_KEY=$KEY" >> "$GITHUB_ENV"
+          fi
+      - uses: ./.github/actions/wrangler-deploy-app
+        env:
+          CORALOGIX_SEND_DATA_KEY: ${{ env.CORALOGIX_SEND_DATA_KEY }}
+        with:
+          app: worker-app-1
+          env: ${{ inputs.environment }}
+          pulumi-outputs-path: .pulumi-outputs/${{ inputs.environment }}.json
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          secrets: |
+            CORALOGIX_SEND_DATA_KEY
+
+  deploy-scheduler:
+    if: >
+      !cancelled() &&
+      !contains(needs.*.result, 'failure') &&
+      needs.set-version.outputs.should_deploy_scheduler == 'true'
+    needs:
+      - set-version
+      - pulumi-up
+      - migrations
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment == 'production' && 'production' || '' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.set-version.outputs.resolved_version }}
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: pulumi-outputs-${{ inputs.environment }}
+          path: .pulumi-outputs
+      - name: Load Coralogix send-data key
+        run: |
+          KEY=$(jq -r '.coralogixSendDataKey // empty' ".pulumi-outputs/${{ inputs.environment }}.json")
+          if [ -n "$KEY" ]; then
+            echo "::add-mask::$KEY"
+            echo "CORALOGIX_SEND_DATA_KEY=$KEY" >> "$GITHUB_ENV"
+          fi
+      - uses: ./.github/actions/wrangler-deploy-app
+        env:
+          CORALOGIX_SEND_DATA_KEY: ${{ env.CORALOGIX_SEND_DATA_KEY }}
+          # Cost monitoring — optional; empty values are skipped and
+          # the cost-collect cron silently no-ops without them.
+          CF_ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN }}
+        with:
+          app: scheduler
+          env: ${{ inputs.environment }}
+          pulumi-outputs-path: .pulumi-outputs/${{ inputs.environment }}.json
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          secrets: |
+            CORALOGIX_SEND_DATA_KEY
+            CF_ANALYTICS_TOKEN
+
+  # agent-1 goes through the same composite action as the other apps:
+  # `sdlc deploy` knows it's flue-built (CLOUDFLARE_ENV at build time,
+  # single-env bundle in dist/, .wrangler redirect cleanup) — identical to
+  # how previews deploy it.
+  deploy-agent-1:
+    if: >
+      !cancelled() &&
+      !contains(needs.*.result, 'failure') &&
+      needs.set-version.outputs.should_deploy_agent_1 == 'true'
+    needs:
+      - set-version
+      - pulumi-up
+      - migrations
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment == 'production' && 'production' || '' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.set-version.outputs.resolved_version }}
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: pulumi-outputs-${{ inputs.environment }}
+          path: .pulumi-outputs
+
+      - name: Load Coralogix send-data key
+        run: |
+          KEY=$(jq -r '.coralogixSendDataKey // empty' ".pulumi-outputs/${{ inputs.environment }}.json")
+          if [ -n "$KEY" ]; then
+            echo "::add-mask::$KEY"
+            echo "CORALOGIX_SEND_DATA_KEY=$KEY" >> "$GITHUB_ENV"
+          fi
+
+      - uses: ./.github/actions/wrangler-deploy-app
+        env:
+          # provisioned onto the worker by sdlc deploy (empty values skipped)
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
+          CORALOGIX_SEND_DATA_KEY: ${{ env.CORALOGIX_SEND_DATA_KEY }}
+        with:
+          app: agent-1
+          env: ${{ inputs.environment }}
+          pulumi-outputs-path: .pulumi-outputs/${{ inputs.environment }}.json
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # ----------------------------------------------------------------
+  # Smoke-test the freshly deployed environment.
+  # ----------------------------------------------------------------
+  system-tests:
+    if: >
+      !cancelled() &&
+      !contains(needs.*.result, 'failure') &&
+      inputs.environment == 'dev'
+    needs:
+      - deploy-web-app-1
+      - deploy-api-app-1
+      - deploy-worker-app-1
+      - deploy-scheduler
+      - deploy-agent-1
+    uses: ./.github/workflows/run-system-tests.yml
+    with:
+      appUrl: ${{ vars.DEV_APP_URL }}
+    secrets: inherit

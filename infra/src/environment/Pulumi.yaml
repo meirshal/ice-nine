@@ -1,0 +1,18 @@
+name: ice-nine-environment
+description: |
+  Per-environment resources (dev / staging / production).
+
+  One stack instance per env. Stack name == env name (dev | staging | production).
+
+  Owns:
+    - R2 buckets for api-app-1 + worker-app-1 uploads
+    - Workers KV namespace
+    - Cloudflare Queue (main + DLQ)
+    - Neon branch (via local.Command -> REST API)
+    - Hyperdrive config (origin = Neon unpooled URL)
+    - ZeroTrust Access application + policy per env-domain
+    - DNS record + WorkersCustomDomain for gateway, api-app-1, web-app-1
+runtime:
+  name: nodejs
+  options:
+    typescript: true

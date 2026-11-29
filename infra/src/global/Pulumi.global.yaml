@@ -1,0 +1,17 @@
+config:
+  ice-nine-global:accountId: REPLACE_ME
+  # Client domain (this deployment). The zone below owns it.
+  ice-nine-global:rootDomain: demo.example.com
+  # Registered Cloudflare zone that owns rootDomain. Omit if rootDomain is the apex.
+  ice-nine-global:zoneName: example.com
+  ice-nine-global:cfAccessTeam: REPLACE_ME
+  ice-nine-global:descopeProjectId: REPLACE_ME
+  # MANAGED mode (default): Pulumi creates the Descope project + OIDC client
+  # secret via the official provider. Set the company-scoped management key:
+  #   pulumi config set --secret ice-nine-global:descopeManagementKey '<K...>'
+  # (descopeProjectId above is only the management key's auth context.)
+  #
+  # MANUAL mode: omit descopeManagementKey and instead set:
+  #   ice-nine-global:descopeClientId: <id>
+  #   pulumi config set --secret ice-nine-global:descopeClientSecret '<value>'
+

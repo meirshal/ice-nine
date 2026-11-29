@@ -1,0 +1,14 @@
+name: ice-nine-shared
+description: |
+  Cross-environment shared resources.
+
+  Owns:
+    - ice-nine-shared-logs   (R2 bucket for Logpush archival)
+    - ice-nine-shared-config (Workers KV namespace for shared config)
+
+  NOTE: The Pulumi-state R2 bucket itself is a manual bootstrap step (chicken-and-egg
+  with the state backend). See infra/README.md.
+runtime:
+  name: nodejs
+  options:
+    typescript: true

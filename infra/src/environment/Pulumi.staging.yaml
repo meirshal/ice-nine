@@ -1,0 +1,7 @@
+config:
+  ice-nine-environment:accountId: REPLACE_ME
+  ice-nine-environment:globalStackRef: organization/ice-nine-global/global
+  # Neon PROJECT mode (default): Pulumi creates and owns ice-nine-<env>.
+  # For BRANCH mode (existing external project) set BOTH neonProjectId and
+  # neonParentBranchId.
+  ice-nine-environment:r2Location: enam

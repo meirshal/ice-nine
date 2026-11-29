@@ -1,0 +1,218 @@
+{
+  "dashboard": {
+    "name": "Cloud costs \u2014 ice-nine",
+    "description": "Cost dashboard for the ice-nine project (per-project \u2014 every project owns its own, filtered to its solution label). Cloud spend + per-item AI unit economics. Sources: Cloudflare usage x published rates (approximate, daily cost-collect cron) + cost_ai_usd per-item metrics (exact). Managed by Pulumi (CoralogixDashboard dynamic resource).",
+    "layout": {
+      "sections": [
+        {
+          "id": {
+            "value": "aaaa1111-1111-4111-8111-111111111111"
+          },
+          "rows": [
+            {
+              "id": {
+                "value": "aaaa2222-2222-4222-8222-222222222222"
+              },
+              "appearance": {
+                "height": 19
+              },
+              "widgets": [
+                {
+                  "id": {
+                    "value": "aaaa3333-3333-4333-8333-333333333331"
+                  },
+                  "title": "Spend (infra vs AI, USD/day)",
+                  "definition": {
+                    "lineChart": {
+                      "legend": {
+                        "isVisible": true,
+                        "columns": [],
+                        "placement": "LEGEND_PLACEMENT_UNSPECIFIED"
+                      },
+                      "tooltip": {
+                        "showLabels": true,
+                        "type": "TOOLTIP_TYPE_UNSPECIFIED"
+                      },
+                      "queryDefinitions": [
+                        {
+                          "id": "aaaa4444-4444-4444-8444-444444444441",
+                          "query": {
+                            "metrics": {
+                              "promqlQuery": {
+                                "value": "sum(last_over_time(cost_provider_usd{solution=\"ice-nine\"}[36h]))"
+                              },
+                              "filters": [],
+                              "editorMode": "METRICS_QUERY_EDITOR_MODE_UNSPECIFIED",
+                              "seriesLimitType": "METRICS_SERIES_LIMIT_TYPE_UNSPECIFIED"
+                            }
+                          },
+                          "seriesCountLimit": "20",
+                          "unit": "UNIT_USD",
+                          "scaleType": "SCALE_TYPE_UNSPECIFIED",
+                          "name": "infra",
+                          "dataModeType": "DATA_MODE_TYPE_HIGH_UNSPECIFIED"
+                        },
+                        {
+                          "id": "aaaa4444-4444-4444-8444-444444444442",
+                          "query": {
+                            "metrics": {
+                              "promqlQuery": {
+                                "value": "sum(last_over_time(cost_ai_usd{solution=\"ice-nine\"}[36h]))"
+                              },
+                              "filters": [],
+                              "editorMode": "METRICS_QUERY_EDITOR_MODE_UNSPECIFIED",
+                              "seriesLimitType": "METRICS_SERIES_LIMIT_TYPE_UNSPECIFIED"
+                            }
+                          },
+                          "seriesCountLimit": "20",
+                          "unit": "UNIT_USD",
+                          "scaleType": "SCALE_TYPE_UNSPECIFIED",
+                          "name": "ai",
+                          "dataModeType": "DATA_MODE_TYPE_HIGH_UNSPECIFIED"
+                        }
+                      ],
+                      "stackedLine": "STACKED_LINE_UNSPECIFIED"
+                    }
+                  }
+                },
+                {
+                  "id": {
+                    "value": "aaaa3333-3333-4333-8333-333333333332"
+                  },
+                  "title": "Spend by environment (USD/day)",
+                  "definition": {
+                    "lineChart": {
+                      "legend": {
+                        "isVisible": true,
+                        "columns": [],
+                        "placement": "LEGEND_PLACEMENT_UNSPECIFIED"
+                      },
+                      "tooltip": {
+                        "showLabels": true,
+                        "type": "TOOLTIP_TYPE_UNSPECIFIED"
+                      },
+                      "queryDefinitions": [
+                        {
+                          "id": "aaaa4444-4444-4444-8444-444444444443",
+                          "query": {
+                            "metrics": {
+                              "promqlQuery": {
+                                "value": "sum by (env) (last_over_time(cost_provider_usd{solution=\"ice-nine\"}[36h]))"
+                              },
+                              "filters": [],
+                              "editorMode": "METRICS_QUERY_EDITOR_MODE_UNSPECIFIED",
+                              "seriesLimitType": "METRICS_SERIES_LIMIT_TYPE_UNSPECIFIED"
+                            }
+                          },
+                          "seriesCountLimit": "20",
+                          "unit": "UNIT_USD",
+                          "scaleType": "SCALE_TYPE_UNSPECIFIED",
+                          "name": "env",
+                          "dataModeType": "DATA_MODE_TYPE_HIGH_UNSPECIFIED"
+                        }
+                      ],
+                      "stackedLine": "STACKED_LINE_UNSPECIFIED"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": {
+                "value": "aaaa2222-2222-4222-8222-222222222223"
+              },
+              "appearance": {
+                "height": 19
+              },
+              "widgets": [
+                {
+                  "id": {
+                    "value": "aaaa3333-3333-4333-8333-333333333333"
+                  },
+                  "title": "Cloudflare spend by product (USD/day)",
+                  "definition": {
+                    "lineChart": {
+                      "legend": {
+                        "isVisible": true,
+                        "columns": [],
+                        "placement": "LEGEND_PLACEMENT_UNSPECIFIED"
+                      },
+                      "tooltip": {
+                        "showLabels": true,
+                        "type": "TOOLTIP_TYPE_UNSPECIFIED"
+                      },
+                      "queryDefinitions": [
+                        {
+                          "id": "aaaa4444-4444-4444-8444-444444444444",
+                          "query": {
+                            "metrics": {
+                              "promqlQuery": {
+                                "value": "sum by (product, env) (last_over_time(cost_provider_usd{solution=\"ice-nine\", provider=\"cloudflare\"}[36h]))"
+                              },
+                              "filters": [],
+                              "editorMode": "METRICS_QUERY_EDITOR_MODE_UNSPECIFIED",
+                              "seriesLimitType": "METRICS_SERIES_LIMIT_TYPE_UNSPECIFIED"
+                            }
+                          },
+                          "seriesCountLimit": "20",
+                          "unit": "UNIT_USD",
+                          "scaleType": "SCALE_TYPE_UNSPECIFIED",
+                          "name": "product",
+                          "dataModeType": "DATA_MODE_TYPE_HIGH_UNSPECIFIED"
+                        }
+                      ],
+                      "stackedLine": "STACKED_LINE_UNSPECIFIED"
+                    }
+                  }
+                },
+                {
+                  "id": {
+                    "value": "aaaa3333-3333-4333-8333-333333333334"
+                  },
+                  "title": "Per-item AI cost (unit economics)",
+                  "definition": {
+                    "lineChart": {
+                      "legend": {
+                        "isVisible": true,
+                        "columns": [],
+                        "placement": "LEGEND_PLACEMENT_UNSPECIFIED"
+                      },
+                      "tooltip": {
+                        "showLabels": true,
+                        "type": "TOOLTIP_TYPE_UNSPECIFIED"
+                      },
+                      "queryDefinitions": [
+                        {
+                          "id": "aaaa4444-4444-4444-8444-444444444445",
+                          "query": {
+                            "metrics": {
+                              "promqlQuery": {
+                                "value": "avg(last_over_time(cost_ai_usd{solution=\"ice-nine\"}[36h]))"
+                              },
+                              "filters": [],
+                              "editorMode": "METRICS_QUERY_EDITOR_MODE_UNSPECIFIED",
+                              "seriesLimitType": "METRICS_SERIES_LIMIT_TYPE_UNSPECIFIED"
+                            }
+                          },
+                          "seriesCountLimit": "20",
+                          "unit": "UNIT_USD",
+                          "scaleType": "SCALE_TYPE_UNSPECIFIED",
+                          "name": "per-item",
+                          "dataModeType": "DATA_MODE_TYPE_HIGH_UNSPECIFIED"
+                        }
+                      ],
+                      "stackedLine": "STACKED_LINE_UNSPECIFIED"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "variables": [],
+    "filters": [],
+    "annotations": []
+  }
+}

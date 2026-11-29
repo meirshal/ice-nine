@@ -1,0 +1,116 @@
+name: Run System Tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to test (dev/staging/production)'
+        required: false
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - staging
+          - production
+  workflow_call:
+    inputs:
+      appUrl:
+        description: 'Override the target APP_URL (e.g. for preview envs)'
+        required: false
+        type: string
+        default: ''
+      environment:
+        description: 'Logical environment name passed to system tests'
+        required: false
+        type: string
+        default: 'dev'
+  schedule:
+    - cron: '0 6 * * *' # Daily at 6am UTC
+
+permissions:
+  contents: read
+  id-token: write
+  checks: write
+
+jobs:
+  system-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # `inputs.environment` is set for both workflow_dispatch and
+        # workflow_call. Do NOT branch on github.event_name here: inside a
+        # nested workflow_call it is the ORIGINAL trigger (e.g. pull_request),
+        # which made a dev deploy fan out to ["dev", "production"].
+        environment:
+          ${{ (inputs.environment && fromJson(format('["{0}"]', inputs.environment)))
+              || fromJson('["dev", "production"]') }}
+
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/setup
+
+      - name: Install Playwright browsers
+        run: |
+          cd packages/system-tests
+          sudo apt-get update
+          sudo apt-get install -y libgbm1
+          npx playwright install chromium
+
+      - name: Resolve APP_URL
+        id: target
+        run: |
+          set -euo pipefail
+          OVERRIDE="${{ inputs.appUrl }}"
+          if [ -n "$OVERRIDE" ]; then
+            URL="$OVERRIDE"
+          else
+            case "${{ matrix.environment }}" in
+              dev)        URL="${{ vars.DEV_APP_URL }}" ;;
+              staging)    URL="${{ vars.STAGING_APP_URL }}" ;;
+              production) URL="${{ vars.PROD_APP_URL }}" ;;
+              *)          URL="${{ vars.DEV_APP_URL }}" ;;
+            esac
+          fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      - name: Run system tests
+        run: pnpm --filter @ice-nine/system-tests test:ci
+        env:
+          APP_URL: ${{ steps.target.outputs.url }}
+          # Descope tokens to mint a CF Access JWT for the test user.
+          DESCOPE_PROJECT_ID: ${{ secrets.DESCOPE_PROJECT_ID }}
+          DESCOPE_MANAGEMENT_KEY: ${{ secrets.DESCOPE_MANAGEMENT_KEY }}
+          DESCOPE_CLIENT_ID: ${{ secrets.DESCOPE_CLIENT_ID }}
+          DESCOPE_CLIENT_SECRET: ${{ secrets.DESCOPE_CLIENT_SECRET }}
+          DESCOPE_TEST_USER_ID: ${{ secrets.DESCOPE_TEST_USER_ID }}
+
+      - name: Test Report
+        uses: dorny/test-reporter@d61b558e8df85cb60d09ca3e5b09653b4477cea7 # v1
+        if: success() || failure()
+        with:
+          name: System Tests (${{ matrix.environment }})
+          path: packages/system-tests/output/reports/*.xml
+          reporter: java-junit
+          fail-on-error: false
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: success() || failure()
+        with:
+          name: system-tests-${{ matrix.environment }}
+          path: packages/system-tests/output/*
+
+  notify:
+    if: always() && github.event_name != 'workflow_call'
+    needs: [system-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/slack-notify
+        if: contains(needs.*.result, 'failure')
+        with:
+          status: failure
+          workflow_name: 'System Tests'
+          slack_token: ${{ secrets.SLACK_TOKEN }}

@@ -1,0 +1,39 @@
+{
+  "name": "@ice-nine/infra",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cloudflare-native Pulumi infrastructure (global / shared / environment / preview stacks)",
+  "scripts": {
+    "preview": "pulumi preview",
+    "up": "pulumi up --yes",
+    "destroy": "pulumi destroy --yes",
+    "refresh": "pulumi refresh --yes",
+    "up:global": "pulumi --cwd src/global up --stack global --yes",
+    "up:shared": "pulumi --cwd src/shared up --stack shared --yes",
+    "up:env": "pulumi --cwd src/environment up --yes",
+    "up:preview": "pulumi --cwd src/preview up --yes",
+    "preview:global": "pulumi --cwd src/global preview --stack global",
+    "preview:shared": "pulumi --cwd src/shared preview --stack shared",
+    "preview:env": "pulumi --cwd src/environment preview",
+    "preview:preview-stack": "pulumi --cwd src/preview preview",
+    "type-check": "tsc --noEmit -p src/global/tsconfig.json && tsc --noEmit -p src/shared/tsconfig.json && tsc --noEmit -p src/environment/tsconfig.json && tsc --noEmit -p src/preview/tsconfig.json",
+    "type-check:global": "tsc --noEmit -p src/global/tsconfig.json",
+    "type-check:shared": "tsc --noEmit -p src/shared/tsconfig.json",
+    "type-check:environment": "tsc --noEmit -p src/environment/tsconfig.json",
+    "type-check:preview": "tsc --noEmit -p src/preview/tsconfig.json",
+    "clean": "rm -rf dist src/*/dist"
+  },
+  "dependencies": {
+    "@descope/node-sdk": "^1.9.1",
+    "@descope/pulumi-descope": "^0.3.4",
+    "@pulumi/cloudflare": "^6.4.1",
+    "@pulumi/command": "^1.0.1",
+    "@pulumi/coralogix": "file:sdks/coralogix",
+    "@pulumi/pulumi": "^3.185.0",
+    "@pulumi/random": "^4.16.7"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "typescript": "5.7.3"
+  }
+}

@@ -1,0 +1,19 @@
+name: ice-nine-global
+description: |
+  Cloudflare-account-level resources shared by every environment.
+
+  Owns:
+    - The Descope project + minted OIDC client secret (MANAGED mode; MANUAL mode
+      uses hand-configured descopeClientId/descopeClientSecret config)
+    - The Descope OIDC identity provider (CF Access -> Descope federation)
+    - A zone reference (cloudflare.getZone) for the root domain
+    - No Access groups — admission is any Descope-IdP-authenticated user
+    - (Optionally) a Logpush job + R2 logs bucket (kept in the shared stack instead)
+
+  Outputs are consumed by:
+    - src/environment (per-env Access apps + DNS + bindings)
+    - src/preview     (per-PR Access apps + DNS + bindings)
+runtime:
+  name: nodejs
+  options:
+    typescript: true

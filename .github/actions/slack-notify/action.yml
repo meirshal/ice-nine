@@ -1,0 +1,131 @@
+name: 'Slack Notify'
+description: 'Send Slack notifications for workflow results'
+
+inputs:
+  status:
+    description: 'Workflow status: success or failure'
+    required: true
+  workflow_name:
+    description: 'Human-readable workflow name'
+    required: false
+    default: ''
+  environment:
+    description: 'Deploy target (dev/staging/prod/preview slug)'
+    required: false
+    default: ''
+  channel:
+    description: 'Slack channel for notifications'
+    required: false
+    default: '#tech-ops'
+  notify_committers:
+    description: 'DM branch committers instead of posting to channel'
+    required: false
+    default: 'false'
+  slack_token:
+    description: 'Slack bot token'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Build Slack payload and notify
+      shell: bash
+      env:
+        SLACK_TOKEN: ${{ inputs.slack_token }}
+        STATUS: ${{ inputs.status }}
+        WORKFLOW_NAME: ${{ inputs.workflow_name || github.workflow }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        CHANNEL: ${{ inputs.channel }}
+        NOTIFY_COMMITTERS: ${{ inputs.notify_committers }}
+        GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        BRANCH: ${{ github.head_ref || github.ref_name }}
+        ACTOR: ${{ github.actor }}
+        REPO: ${{ github.repository }}
+        SHA: ${{ github.sha }}
+      run: |
+        set +e
+
+        if [ "$STATUS" = "success" ]; then
+          EMOJI=":white_check_mark:"
+          STATUS_TEXT="succeeded"
+        else
+          EMOJI=":x:"
+          STATUS_TEXT="failed"
+        fi
+
+        SHORT_SHA="${SHA:0:7}"
+        COMMIT_URL="${{ github.server_url }}/${REPO}/commit/${SHA}"
+
+        ENV_TEXT=""
+        if [ -n "$ENVIRONMENT" ]; then
+          ENV_TEXT="\n*Environment:* \`${ENVIRONMENT}\`"
+        fi
+
+        PAYLOAD=$(cat <<EOF
+        {
+          "channel": "${CHANNEL}",
+          "unfurl_links": false,
+          "blocks": [
+            {
+              "type": "section",
+              "text": {
+                "type": "mrkdwn",
+                "text": "${EMOJI} *${WORKFLOW_NAME}* ${STATUS_TEXT}\n*Branch:* \`${BRANCH}\`${ENV_TEXT}\n*Commit:* <${COMMIT_URL}|${SHORT_SHA}>\n*Actor:* ${ACTOR}"
+              }
+            },
+            {
+              "type": "actions",
+              "elements": [
+                {
+                  "type": "button",
+                  "text": {
+                    "type": "plain_text",
+                    "text": "View Run"
+                  },
+                  "url": "${GITHUB_RUN_URL}"
+                }
+              ]
+            }
+          ]
+        }
+        EOF
+        )
+
+        if [ "$NOTIFY_COMMITTERS" = "true" ]; then
+          EMAILS=$(git log --format='%ae' origin/main..HEAD 2>/dev/null | sort -u)
+
+          if [ -z "$EMAILS" ]; then
+            echo "No committer emails found, falling back to channel"
+            curl -s -X POST "https://slack.com/api/chat.postMessage" \
+              -H "Authorization: Bearer ${SLACK_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "$PAYLOAD"
+            exit 0
+          fi
+
+          for EMAIL in $EMAILS; do
+            echo "Looking up Slack user for: $EMAIL"
+            LOOKUP=$(curl -s -X GET "https://slack.com/api/users.lookupByEmail?email=${EMAIL}" \
+              -H "Authorization: Bearer ${SLACK_TOKEN}")
+
+            USER_ID=$(echo "$LOOKUP" | jq -r '.user.id // empty')
+
+            if [ -n "$USER_ID" ]; then
+              echo "Found Slack user: $USER_ID, sending DM"
+              DM_PAYLOAD=$(echo "$PAYLOAD" | jq --arg channel "$USER_ID" '.channel = $channel')
+              curl -s -X POST "https://slack.com/api/chat.postMessage" \
+                -H "Authorization: Bearer ${SLACK_TOKEN}" \
+                -H "Content-Type: application/json" \
+                -d "$DM_PAYLOAD"
+            else
+              echo "No Slack user found for $EMAIL, skipping"
+            fi
+          done
+        else
+          curl -s -X POST "https://slack.com/api/chat.postMessage" \
+            -H "Authorization: Bearer ${SLACK_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD"
+        fi
+
+        echo "Slack notification sent"

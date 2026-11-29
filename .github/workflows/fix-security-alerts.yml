@@ -1,0 +1,120 @@
+name: Fix Security Alerts
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1' # Every Monday at 6am UTC
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+  security-events: write
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  fix-security-alerts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      # The GitHub App is REQUIRED for the real run: PRs opened with the
+      # built-in GITHUB_TOKEN never trigger CI, so with required checks on
+      # `main` they could never merge. Until the App secrets are provisioned
+      # (see .github/SECRETS.md), skip gracefully instead of paging red every
+      # Monday.
+      - name: Check required configuration
+        id: gate
+        env:
+          HAS_APP: ${{ secrets.GH_APP_ID != '' && secrets.GH_APP_PRIVATE_KEY != '' }}
+          HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: |
+          if [ "$HAS_APP" = "true" ] && [ "$HAS_CLAUDE" = "true" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            [ "$HAS_APP" != "true" ] && echo "::warning::GH_APP_ID / GH_APP_PRIVATE_KEY are not set — skipping the security-alerts run. Provision the GitHub App per .github/SECRETS.md."
+            [ "$HAS_CLAUDE" != "true" ] && echo "::warning::CLAUDE_CODE_OAUTH_TOKEN is not set — skipping the security-alerts run. Generate one with 'claude setup-token' and add it as a repo secret (deliberately separate from the product's ANTHROPIC_API_KEY)."
+          fi
+
+      - name: Generate GitHub App Token
+        if: steps.gate.outputs.configured == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
+        with:
+          app-id: ${{ secrets.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+
+      # Fail LOUDLY if the App can't read Dependabot alerts. Without this
+      # probe a permission gap is a silent false negative: REST 403s, and
+      # GraphQL returns EMPTY results (not an error) for fields the viewer
+      # cannot access — the run would conclude "no alerts" over real ones
+      # (live-caught with 69 invisible alerts).
+      - name: Probe Dependabot alerts permission
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          if ! gh api 'repos/${{ github.repository }}/dependabot/alerts?per_page=1' --silent 2>/dev/null; then
+            echo "::error::The GitHub App token cannot read Dependabot alerts (403). Grant the App the 'Dependabot alerts: Read and write' repository permission AND approve the installation update (org Settings → GitHub Apps → review request). Refusing to run — a permissionless run silently reports zero alerts."
+            exit 1
+          fi
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        if: steps.gate.outputs.configured == 'true'
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      - uses: ./.github/actions/setup-claude
+        if: steps.gate.outputs.configured == 'true'
+        with:
+          linear-api-key: ${{ secrets.LINEAR_API_KEY }}
+
+      # Deliberately NOT the product's ANTHROPIC_API_KEY: CI Claude Code runs
+      # on a dedicated subscription token (`claude setup-token`).
+      - name: Run Claude Code
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+        # --verbose + stream-json: capture the turn-by-turn transcript —
+        # without it a session that ends with no final message looks like a
+        # silent success (live-caught: 19 minutes of work, zero output).
+        # pipefail keeps claude's exit code authoritative through the pipe.
+        run: |
+          set -o pipefail
+          claude -p --verbose --output-format stream-json --dangerously-skip-permissions "/fix_security_alerts" \
+            | tee claude-run.jsonl \
+            | jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="text") | .text'
+
+      - name: Upload run transcript
+        if: always() && steps.gate.outputs.configured == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: claude-run-transcript
+          path: claude-run.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
+
+  notify:
+    if: always()
+    needs: [fix-security-alerts]
+    runs-on: ubuntu-latest
+    env:
+      # `secrets` is not a valid context inside step-level `if` — map it here.
+      HAS_SLACK: ${{ secrets.SLACK_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/slack-notify
+        if: contains(needs.*.result, 'failure') && env.HAS_SLACK == 'true'
+        with:
+          status: failure
+          workflow_name: 'Fix Security Alerts'
+          slack_token: ${{ secrets.SLACK_TOKEN }}

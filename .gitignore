@@ -1,0 +1,108 @@
+# Dependencies
+node_modules/
+
+# Build output
+.next
+dist
+build/
+.vite
+.react-router
+
+# Environment variables
+.env
+.env*
+.env.local
+.env.test
+!.env.example
+.dev.vars
+
+# Wrangler / Cloudflare Workers
+.wrangler/
+
+# Flue CLI build artifacts (apps/agent-1)
+.flue-vite/
+.flue-vite.wrangler.jsonc
+
+# Test coverage
+coverage
+*.lcov
+**/*test-*.xml
+
+# TypeScript
+*.tsbuildinfo
+
+# Package manager
+.npm
+.yarn/*
+!.yarn/cache
+!.yarn/patches
+
+# Turbo
+.turbo
+
+# Pulumi
+.pulumi
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Secrets and keys
+*.pem
+*.key
+
+# Temporary files
+/tmp
+tmp/
+
+# Pulumi state files
+Pulumi.*.yaml.bak
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# IDE
+.vscode/settings.json
+.idea/
+
+# Python (if any scripts)
+__pycache__/
+*.py[cod]
+.venv
+venv/
+
+# Docker
+*.tar.gz
+
+# Prisma generated clients
+packages/database/generated/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Debug artifacts
+debug-screenshots/
+
+# Babysitter orchestration runs (used to scaffold this template, not part of the template itself)
+.a5c/
+
+# eslint
+.eslintcache
+
+# Cache
+.cache
+
+# Local credentials (copy of scripts/dev-credentials.example.sh)
+scripts/dev-credentials.sh
+
+# playwright artifacts (system-tests)
+packages/system-tests/playwright-report/
+packages/system-tests/test-results/
+packages/system-tests/test-results.xml
+packages/system-tests/output/
+
+# Local review/browser-session artifacts — never committed
+.fresh-eyes-review/
+.playwright-mcp/

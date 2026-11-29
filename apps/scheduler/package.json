@@ -1,0 +1,31 @@
+{
+  "name": "@ice-nine/scheduler",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cloudflare cron triggers worker -- dispatches scheduled jobs to the main queue.",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled --port 8790 --inspector-port 9233",
+    "deploy": "wrangler deploy",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "test": "vitest run",
+    "test:ci": "vitest run --reporter=default --reporter=junit --outputFile=./test-results/junit.xml",
+    "test:watch": "vitest",
+    "type-check": "tsc --noEmit",
+    "clean": "rm -rf dist .wrangler"
+  },
+  "dependencies": {
+    "@ice-nine/common": "workspace:*",
+    "@ice-nine/cost": "workspace:*",
+    "@ice-nine/otel": "workspace:*",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.12.21",
+    "@cloudflare/workers-types": "^4.20250401.0",
+    "@types/node": "^22.10.5",
+    "typescript": "5.7.3",
+    "vitest": "~3.2.6",
+    "wrangler": "^4.114.0"
+  }
+}

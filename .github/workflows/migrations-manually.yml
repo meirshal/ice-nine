@@ -1,0 +1,51 @@
+name: migrations-manually
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment (dev/staging/production or preview slug)'
+        required: true
+        type: string
+      version:
+        description: 'Git ref / sha to run migrations from'
+        required: false
+        default: 'latest'
+        type: string
+
+# Must cover migrations.yml's requested permissions — the repo default token
+# is read-only, and a called workflow requesting more than its caller has
+# fails the run with `startup_failure`.
+permissions:
+  actions: write
+  contents: read
+  id-token: write
+
+jobs:
+  migrate:
+    uses: ./.github/workflows/migrations.yml
+    with:
+      environment: ${{ github.event.inputs.environment }}
+      version: ${{ github.event.inputs.version }}
+    secrets: inherit
+
+  notify:
+    if: always()
+    needs: [migrate]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: ./.github/actions/slack-notify
+        if: needs.migrate.result == 'failure'
+        with:
+          status: failure
+          workflow_name: 'Manual Migrations'
+          environment: ${{ github.event.inputs.environment }}
+          slack_token: ${{ secrets.SLACK_TOKEN }}
+      - uses: ./.github/actions/slack-notify
+        if: needs.migrate.result == 'success'
+        with:
+          status: success
+          workflow_name: 'Manual Migrations'
+          environment: ${{ github.event.inputs.environment }}
+          slack_token: ${{ secrets.SLACK_TOKEN }}

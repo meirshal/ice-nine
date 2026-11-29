@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": ".",
+    "types": ["@cloudflare/workers-types", "vitest/globals"],
+    "noEmit": true
+  },
+  "include": ["src/**/*", "tests/**/*", ".flue/**/*", "flue.config.ts"],
+  "exclude": ["node_modules", "dist", ".wrangler"]
+}

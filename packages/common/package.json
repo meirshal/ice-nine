@@ -1,0 +1,25 @@
+{
+  "name": "@ice-nine/common",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared utilities, types, and logger",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsc --build",
+    "clean": "rm -rf dist",
+    "test": "vitest run",
+    "type-check": "tsc --noEmit"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "typescript": "5.7.3",
+    "vitest": "~3.2.6"
+  }
+}

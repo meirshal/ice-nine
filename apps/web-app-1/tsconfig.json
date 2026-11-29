@@ -1,0 +1,38 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    "jsx": "react-jsx",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "target": "ES2022",
+    "types": ["@cloudflare/workers-types", "vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "~/*": ["./app/*"],
+      // Pin ALL `react` type resolution (including react-router's d.ts,
+      // which would otherwise fall back to the pnpm-hoisted @types/react —
+      // v19, pulled in by evals-console) to this app's own React 18 types.
+      // Without this every react-router component fails with TS2786.
+      "react": ["./node_modules/@types/react"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],
+      "react-dom": ["./node_modules/@types/react-dom"]
+    },
+    "rootDirs": [".", "./.react-router/types"],
+    "noEmit": true
+  },
+  "include": [
+    "app/**/*.ts",
+    "app/**/*.tsx",
+    "workers/**/*.ts",
+    "tests/**/*.ts",
+    ".react-router/types/**/*",
+    "worker-configuration.d.ts",
+    "vite.config.ts",
+    "react-router.config.ts",
+    "tailwind.config.ts"
+  ],
+  "references": [
+    { "path": "../../packages/design-system" }
+  ]
+}
