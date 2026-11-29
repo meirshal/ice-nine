@@ -21,18 +21,18 @@
     "@ice-nine/design-system": "workspace:*",
     "@ice-nine/otel": "workspace:*",
     "@flue/sdk": "0.9.2",
-    "@react-router/cloudflare": "^7.15.1",
+    "@react-router/cloudflare": "^7.18.2",
     "isbot": "^5.1.17",
     "jose": "^5.9.6",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router": "^7.15.1"
+    "react-router": "^7.18.2"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.47.0",
     "@cloudflare/vitest-pool-workers": "^0.12.21",
     "@cloudflare/workers-types": "^4.20250410.0",
-    "@react-router/dev": "^7.15.1",
+    "@react-router/dev": "^7.18.2",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "autoprefixer": "^10.4.20",

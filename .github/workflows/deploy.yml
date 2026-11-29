@@ -122,6 +122,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CORALOGIX_API_KEY: ${{ secrets.CORALOGIX_API_KEY }}
           CORALOGIX_ENV: EU2
+          # Logpush R2 credentials (written by `sdlc bootstrap`). When set,
+          # the shared stack skips auto-minting its Logpush token — required
+          # for accounts whose CI token is account-owned and therefore cannot
+          # carry "Account API Tokens: Edit" (CF error 1001). Empty when the
+          # secrets don't exist → auto-mint path (needs a hand-made token).
+          LOGPUSH_R2_ACCESS_KEY_ID: ${{ secrets.LOGPUSH_R2_ACCESS_KEY_ID }}
+          LOGPUSH_R2_SECRET_ACCESS_KEY: ${{ secrets.LOGPUSH_R2_SECRET_ACCESS_KEY }}
 
       - name: Pulumi up environment stack
         id: up
