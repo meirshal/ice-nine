@@ -110,12 +110,17 @@ it.** It never sees the values — it only runs the commands that use them
 (see [`AGENTS.md`](./AGENTS.md) security rules).
 
 ```bash
-export CF_BOOTSTRAP_TOKEN=…        # Cloudflare token with "Account API Tokens: Edit"
+export CF_BOOTSTRAP_TOKEN=…          # Cloudflare token with "Account API Tokens: Edit"
 export NEON_API_KEY=…
 export DESCOPE_MANAGEMENT_KEY=…
-export ANTHROPIC_API_KEY=…
-claude                              # or Cursor, Codex — they all read AGENTS.md
+export PRODUCT_ANTHROPIC_API_KEY=…   # the key the product's agent (agent-1) will use
+claude                                # or Cursor, Codex — they all read AGENTS.md
 ```
+
+Name the product's key `PRODUCT_ANTHROPIC_API_KEY`, not `ANTHROPIC_API_KEY`:
+Claude Code reads `ANTHROPIC_API_KEY` itself and would bill your coding
+session to it. The agent uploads it to the right places (the agent-1 Worker
+and the `ANTHROPIC_API_KEY` GitHub secret) under its real name.
 
 **3. Let it bootstrap.**
 
