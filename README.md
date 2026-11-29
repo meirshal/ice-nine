@@ -88,6 +88,75 @@ and scored against those cases before it is trusted.
 Everything happens as it was supposed to happen. That is the point, and
 also the warning.
 
+## Example: from fork to your own product
+
+Nothing in this repo is the product. The print-shop extraction agent, the
+periodic summary, the sample pipeline, the example pages — they are the
+first chip, there to be copied from and then thrown away. You bring a
+different product; the agent builds it in the shape it finds here.
+
+Say you want **a service that texts clinic patients about upcoming
+appointments and lets staff confirm or reschedule**.
+
+**1. Start your repo from the template.**
+
+```bash
+gh repo create my-clinic --template meirshal/ice-nine --private --clone
+cd my-clinic
+```
+
+**2. Hand the agent your credentials through the environment, then start
+it.** It never sees the values — it only runs the commands that use them
+(see [`AGENTS.md`](./AGENTS.md) security rules).
+
+```bash
+export CF_BOOTSTRAP_TOKEN=…        # Cloudflare token with "Account API Tokens: Edit"
+export NEON_API_KEY=…
+export DESCOPE_MANAGEMENT_KEY=…
+export ANTHROPIC_API_KEY=…
+claude                              # or Cursor, Codex — they all read AGENTS.md
+```
+
+**3. Let it bootstrap.**
+
+> Bootstrap this project. Rename it from ice-nine to my-clinic. Cloudflare
+> account `<account-id>`, zone `example.com`, front door on
+> `clinic.example.com`, GitHub repo `<you>/my-clinic`. Bring up the global,
+> shared, staging and dev stacks and deploy dev. Stop and tell me if
+> anything needs a click in a dashboard.
+
+It runs `sdlc bootstrap` (mints the project tokens, creates the state
+bucket, pushes the CI secrets, turns on branch protection), the Pulumi
+stacks, migrations, and the five deploys, in order — the README steps
+below, done by the agent.
+
+**4. Ask for the product.**
+
+> We're building a clinic appointment-reminder service. Clinic staff log in
+> and see today's appointments. A day before each one, the patient gets an
+> SMS with confirm/reschedule links. Reschedule requests land in a queue
+> for staff to approve. Treat everything that exists here as reference:
+> copy the patterns, delete the examples we don't need, and keep the CI,
+> previews and infrastructure. Write the plan first, then open a PR.
+
+The agent maps your product onto patterns that already work, instead of
+inventing new ones:
+
+| Your product needs… | It copies… | …and then deletes |
+| --- | --- | --- |
+| Staff log in, see a dashboard | the front door + `requireAccess` loaders, the BFF `apiFetch` | the example landing, `/chat`, `/auth-test` pages |
+| Appointments and patients in Postgres | `withDb` per-request clients, a Prisma model + migration | the extraction-review models |
+| "A day before" reminders | cron → queue → `defineJob` (scheduler → worker-app-1) | `agent-workflow-tick`, the sample jobs |
+| Sending SMS reliably, with retries | `defineJob` retry + DLQ; `sample-pipeline` if a send can take long | `sample-pipeline` once copied |
+| Staff approve reschedules | the review card: agent/system drafts, a human decides | the print-shop `order-extraction` workflow |
+| (if you want one) an assistant for staff | the Flue chat agent + tool palette | `periodic-summary`, the eval fixtures |
+
+**5. Review it running.** The PR comes up on its own preview environment
+— its own database, Workers, login and URL. Click through, comment
+`@claude <change>` on the PR for follow-ups, merge when it's right. From
+there, queue the next pieces as Linear tickets and let
+[the overnight loop](#the-overnight-loop) build them while you sleep.
+
 ## What's in the box
 
 A production-verified stack for full-stack applications on Cloudflare
@@ -366,6 +435,16 @@ scripts/            # dev-credentials.example.sh, start-postgres, agent-cli, ...
 It needs a GitHub App installed on the repo (contents + pull requests read/write; Dependabot alerts read/write for the security-alerts workflow), `GH_APP_ID` + `GH_APP_PRIVATE_KEY`, a `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token` — deliberately separate from the product's `ANTHROPIC_API_KEY`), and `LINEAR_API_KEY`. The Linear team needs the states *Ready for Claude*, *In Progress*, *In Review* and *Todo*. Without the secrets, the workflow skips with a warning rather than reporting a green run that did nothing.
 
 Follow up on any PR by commenting `@claude <instruction>` (`claude-pr-comment.yml`). Using GitHub Issues, Jira or something else instead of Linear means swapping `fetch-claude-tickets` and the two commands — that's the intended kind of fork.
+
+## Security alerts fix themselves (mostly)
+
+`fix-security-alerts.yml` runs weekly (once scheduled workflows are enabled) and on demand. Claude Code runs [`/fix_security_alerts`](./.claude/commands/fix_security_alerts.md):
+
+1. Reads open **Dependabot** and **code-scanning** alerts through the REST API. It refuses to run if the GitHub App can't see Dependabot alerts — a permission gap otherwise reads as "zero alerts".
+2. Fixes them on a `security/fix-alerts-<date>` branch with the smallest safe upgrade (pnpm overrides where a transitive dependency is the culprit), never crossing a major version just to silence an alert.
+3. Runs `pnpm type-check` and `pnpm test`, then opens a PR with three sections: **Fixed**, **Dismissed** (with the reason), **Needs human review**. It never merges.
+
+The PR gets a preview environment like any other, so a dependency bump is reviewed running. Needs the same GitHub App (plus *Dependabot alerts: read & write*) and `CLAUDE_CODE_OAUTH_TOKEN` as the overnight loop; `LINEAR_API_KEY` is optional (it files a ticket when present).
 
 ## Gotchas the code already encodes (don't re-learn these)
 
