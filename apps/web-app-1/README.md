@@ -35,7 +35,7 @@ authenticates via the client's Descope project may use the app.
 | ------------ | -------- | ----------------------------------------------------------------------- |
 | `/`          | public   | Landing page; renders the design-system Button + Card.                  |
 | `/auth-test` | required | Loader calls `requireAccess()`; renders the verified user email.        |
-| `/api-ping`  | public   | Loader fetches `/api/health` via `apiFetch` (API service binding).      |
+| `/api-ping`  | public   | Loader fetches `/health` via `apiFetch` (API service binding).      |
 | `/chat`      | required | Agent chat UI (loader `requireAccess()`); its client opens a WS to `/agent/*`, which the Worker entry proxies to agent-1. |
 
 > `/agent/*` and `/workflows/*` are NOT React Router routes — they are proxied

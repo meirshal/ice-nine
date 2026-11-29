@@ -71,7 +71,7 @@ project may use the app (isolation is per Descope project, one per client).
 | App            | Worker name                | Trigger                | What it does                                                            |
 | -------------- | -------------------------- | ---------------------- | ----------------------------------------------------------------------- |
 | `web-app-1`    | `ice-nine-web-app-1`     | `fetch`                | **Single public front door.** React Router v7 framework-mode SSR app (basename `/`). Intercepts `/agent/*` + `/workflows/*` in `workers/app.ts` and proxies them to agent-1 (`AGENT_1` service binding, WS preserved); handles `/logout`/`/signout`; calls api-app-1 via the `API` binding, forwarding the CF Access JWT (`app/lib/api.server.ts`). Chat UI lives at `/chat`. |
-| `api-app-1`    | `ice-nine-api-app-1`     | `fetch`                | Hono v4 REST API on Workers. **Internal only** — reached via web-app-1's `API` service binding; verifies the forwarded CF Access JWT. `/api/health` is public. |
+| `api-app-1`    | `ice-nine-api-app-1`     | `fetch`                | Hono v4 REST API on Workers. **Internal only** — reached via web-app-1's `API` service binding; verifies the forwarded CF Access JWT. `/health` is public. |
 | `worker-app-1` | `ice-nine-worker-app-1`  | `queue`                | Queues consumer. Preserves `defineJob` (Zod validation + exponential retry + DLQ at `max_retries: 3`). |
 | `scheduler`    | `ice-nine-scheduler`     | `scheduled` (cron)     | Cron Triggers Worker. Each cron entry enqueues an envelope onto `MAIN_QUEUE` for `worker-app-1` to execute. |
 | `agent-1`     | `ice-nine-agent-1`       | `fetch` (DOs)          | Flue 0.9.x chat agent over WebSocket (`createAgent` factory at `src/agents/chat.ts`) + `periodic-summary` workflow at `/workflows/periodic-summary` (HTTP triggered + cron via `apps/scheduler` → `MAIN_QUEUE` → `apps/worker-app-1`). Built with `flue build --target cloudflare` (the CLI generates DO classes `Chat` / `PeriodicSummaryWorkflow` extending the `agents` SDK `Agent` base; workflow runs are fiber-tracked — interrupted runs are durably marked `errored`, not resumed). `flue()` mounted at `/agent` inside a minimal Hono shell at `src/app.ts`. BYO Anthropic via `ANTHROPIC_API_KEY` secret. Tool palette from `@ice-nine/agent-tools`: `Read`/`Write`/`Edit`/`Glob`/`Grep`/`LS`/`TodoWrite` (always-on `basicTools`), `WebFetch` (Haiku extraction, uses `ANTHROPIC_API_KEY`), `AskUserQuestion` (chat-only), and `WebSearch` (Brave, opt-in via `BRAVE_SEARCH_API_KEY`). Plus the codemode `code` tool from `src/connectors/cloudflare-shell.ts` (`@cloudflare/shell` `Workspace` + `@cloudflare/codemode` `DynamicWorkerExecutor` over the `LOADER` Worker Loader binding) for multi-step orchestration. |
@@ -391,7 +391,7 @@ apps/scheduler        cron `0 9 * * *`   (apps/scheduler/src/cron-jobs/agent-wor
 apps/worker-app-1     defineJob `agent-workflow-tick` (apps/worker-app-1/src/jobs/agent-workflow-tick.ts)
    │
    │ env.AGENT_1.fetch(
-   │   'http://internal/agent/workflows/periodic-summary',
+   │   'http://localhost/agent/workflows/periodic-summary',
    │   { method: 'POST', body: JSON.stringify(input) }
    │ )
    ▼
@@ -405,7 +405,7 @@ result is needed. The queue job ends at admission (not bounded by the
 15-min consumer wall).
 ```
 
-worker-app-1 needs an `AGENT_1` service binding in its `wrangler.jsonc`. The hostname in the fetch URL is irrelevant — service bindings ignore the host — but the `/agent/...` path prefix matters because that's where `flue()` is mounted inside agent-1.
+worker-app-1 needs an `AGENT_1` service binding in its `wrangler.jsonc`. The hostname in the fetch URL is irrelevant in production — service bindings ignore the host — but keep it `localhost`: agent-1's local dev server (`flue dev`, Vite) 403s any other Host — but the `/agent/...` path prefix matters because that's where `flue()` is mounted inside agent-1.
 
 To add a new cron-triggered workflow:
 

@@ -25,7 +25,7 @@ export async function loader({
   try {
     // BFF: call the internal api Worker over the service binding, forwarding the
     // caller's CF Access JWT (see app/lib/api.server.ts).
-    const res = await apiFetch(request, env, '/api/health', { method: 'GET' });
+    const res = await apiFetch(request, env, '/health', { method: 'GET' });
     const contentType = res.headers.get('content-type');
     const text = await res.text();
     return {

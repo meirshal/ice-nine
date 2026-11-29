@@ -30,7 +30,9 @@ export const agentWorkflowTick = defineJob({
   type: 'agent-workflow-tick',
   schema: agentWorkflowTickSchema,
   handler: async ({ payload, env }) => {
-    const url = `http://internal/agent/workflows/${payload.workflow}`;
+    // A service binding ignores the hostname, but `flue dev` (Vite) rejects
+    // unknown Host headers with a 403 — `localhost` works in both places.
+    const url = `http://localhost/agent/workflows/${payload.workflow}`;
     logger.info('agent-workflow-tick: invoking agent-1', {
       data: {
         workflow: payload.workflow,

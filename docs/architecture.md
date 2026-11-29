@@ -182,7 +182,7 @@ Token sources everywhere: `cf-access-jwt-assertion` header or `CF_Authorization`
 
 RR v7 loaders run in web-app-1. Protected loaders call `requireAccess()`, then `apiFetch(request, env, path)` (`app/lib/api.server.ts`) — a service-binding fetch to `https://api<path>` that forwards the JWT and `traceparent`, with a **20 s wall-clock deadline** deliberately above api-app-1's 15 s DB connect timeout so the API's structured 503 wins over a BFF timeout.
 
-Key routes: `/` (public landing), `/auth-test` (identity echo), `/api-ping` (BFF → `/api/health`), `/chat` (agent UI), `/review` (order-extraction human review gate).
+Key routes: `/` (public landing), `/auth-test` (identity echo), `/api-ping` (BFF → `/health`), `/chat` (agent UI), `/review` (order-extraction human review gate).
 
 ### Chat (WebSocket) flow
 
