@@ -19,6 +19,10 @@ concurrency:
 
 jobs:
   fix-security-alerts:
+    # Scheduled runs are opt-in per repo (set the repo variable
+    # ENABLE_SCHEDULED_WORKFLOWS=true): forks and unconfigured copies of the
+    # template should not burn minutes or fail on a timer. Manual runs always work.
+    if: github.event_name != 'schedule' || vars.ENABLE_SCHEDULED_WORKFLOWS == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
 

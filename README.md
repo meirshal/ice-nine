@@ -303,6 +303,8 @@ Optional: `BRAVE_SEARCH_API_KEY` (enables the agent's WebSearch tool).
 
 With these set, opening a PR provisions a full preview environment and comments its URL; `deploy.yml` handles env deploys. The full list, with which workflow uses each secret, is in [`.github/SECRETS.md`](./.github/SECRETS.md).
 
+**Scheduled workflows are off until you opt in.** The nightly overnight loop, the nightly preview-orphan sweep, the daily system tests and the weekly security-alert fixer only run on their timers when the repo variable `ENABLE_SCHEDULED_WORKFLOWS` is `true` (`gh variable set ENABLE_SCHEDULED_WORKFLOWS --body true`). Until then they run only when triggered by hand, so a fresh fork costs nothing while it sits idle.
+
 ### 7. Verify
 
 Open `https://dev.<rootDomain>` → Descope login → the app renders. `/chat` → the agent answers. `/api-ping` → 200. Log batches appear in the `ice-nine-shared-logs` bucket.
@@ -353,7 +355,7 @@ scripts/            # dev-credentials.example.sh, start-postgres, agent-cli, ...
 
 ## The overnight loop
 
-`implement-tickets.yml` runs nightly (and on demand via `workflow_dispatch`):
+`implement-tickets.yml` runs nightly once scheduled workflows are enabled (see [CI](#6-ci-github-secrets)), and on demand via `workflow_dispatch`:
 
 1. **Fetch** — `sdlc fetch-claude-tickets` reads every Linear ticket in the *Ready for Claude* state (optionally one team, via the `LINEAR_TEAM_ID` repo variable).
 2. **Implement** — per ticket, up to three in parallel, Claude Code runs [`/implement_linear_ticket`](./.claude/commands/implement_linear_ticket.md): branch, implement following `AGENTS.md`, type-check + lint + test, open a PR. A ticket it can't do well gets questions on the ticket and goes back to *Todo* instead.
