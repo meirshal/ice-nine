@@ -52,9 +52,6 @@ runs:
       # its browser explicitly.
       run: PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm install --frozen-lockfile
 
-    - name: Generate Prisma client + build database package
-      if: inputs.install == 'true'
-      shell: bash
-      run: |
-        pnpm --filter @ice-nine/database generate
-        pnpm --filter @ice-nine/database build
+    # The Prisma client + @ice-nine/database build now run from the root
+    # `postinstall`, so a fresh local clone (or an agent's worktree) gets
+    # them too — not just CI.

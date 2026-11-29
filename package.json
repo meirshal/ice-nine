@@ -2,6 +2,7 @@
   "name": "@ice-nine/monorepo",
   "private": true,
   "scripts": {
+    "postinstall": "pnpm --filter @ice-nine/database generate && pnpm --filter @ice-nine/database build",
     "dev": "concurrently -n web,api,worker,scheduler,agent -c green,cyan,magenta,yellow,red \"pnpm --filter @ice-nine/web-app-1 dev\" \"pnpm --filter @ice-nine/api-app-1 dev\" \"pnpm --filter @ice-nine/worker-app-1 dev\" \"pnpm --filter @ice-nine/scheduler dev\" \"pnpm --filter @ice-nine/agent-1 dev\"",
     "build": "pnpm -r run build",
     "clean": "pnpm -r --parallel run clean",
