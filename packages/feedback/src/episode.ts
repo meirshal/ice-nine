@@ -150,7 +150,7 @@ const workspaceSeedFileSchema = z
   });
 
 const workspaceSeedSchema = z.object({
-  files: z.record(workspaceSeedFileSchema),
+  files: z.record(z.string(), workspaceSeedFileSchema),
   truncated: z.boolean().optional(),
   totalBytes: z.number(),
 });

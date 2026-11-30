@@ -1359,7 +1359,7 @@ var workspaceSeedFileSchema = z.object({ text: z.string().optional(), base64: z.
   message: "workspace seed file needs text or base64"
 });
 var workspaceSeedSchema = z.object({
-  files: z.record(workspaceSeedFileSchema),
+  files: z.record(z.string(), workspaceSeedFileSchema),
   truncated: z.boolean().optional(),
   totalBytes: z.number()
 });

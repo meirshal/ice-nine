@@ -1,6 +1,5 @@
 import { defineTool, type ToolDefinition, type ToolParameters } from '@flue/runtime';
-import type { z } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import { z } from 'zod';
 
 /**
  * Wrapper around Flue's `defineTool` that lets tool authors write zod schemas
@@ -30,9 +29,15 @@ export function defineStructuredTool<TSchema extends z.ZodTypeAny, TResult>(spec
   parameters: TSchema;
   execute: (args: z.infer<TSchema>, signal?: AbortSignal) => Promise<TResult>;
 }): ToolDefinition<ToolParameters> {
-  const jsonSchema = zodToJsonSchema(spec.parameters, {
-    $refStrategy: 'none',
-    target: 'jsonSchema7',
+  // Zod 4 converts natively (`zod-to-json-schema` predates Zod 4 and emits an
+  // EMPTY schema for v4 types — exactly failure mode 1 above). `io: 'input'`
+  // describes what the LLM must send (defaults stay optional); `reused:
+  // 'inline'` avoids $refs, which some providers reject.
+  const jsonSchema = z.toJSONSchema(spec.parameters, {
+    target: 'draft-7',
+    io: 'input',
+    reused: 'inline',
+    unrepresentable: 'any',
   }) as Record<string, unknown>;
   // Anthropic's input_schema is a bare JSON Schema object; the meta key is noise.
   delete jsonSchema.$schema;
