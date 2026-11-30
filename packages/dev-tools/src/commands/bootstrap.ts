@@ -196,6 +196,23 @@ export function buildBranchProtectionPayload() {
 }
 
 /**
+ * Turn on Dependabot vulnerability alerts. New repos (including ones created
+ * from this template) start with them OFF, and fix-security-alerts.yml reads
+ * exactly those alerts, so without this the weekly fixer always finds nothing.
+ * Best-effort: warn and continue on failure, like branch protection.
+ */
+async function ensureDependabotAlerts(repo: string): Promise<void> {
+  const res = await execa('gh', ['api', '-X', 'PUT', `repos/${repo}/vulnerability-alerts`], { reject: false });
+  if (res.exitCode === 0) {
+    logger.success('Dependabot alerts enabled', { repo });
+  } else {
+    logger.warn('Could not enable Dependabot alerts — turn them on in the repo settings (Security → Dependabot alerts)', {
+      repo,
+    });
+  }
+}
+
+/**
  * PUT the branch-protection payload onto `main` via the GitHub REST API (piped
  * on stdin, never argv). The branch must already exist on the remote (pushed by
  * `ensureGhRepo`).
@@ -367,6 +384,7 @@ export function registerBootstrapCommand(program: Command): void {
         await ensureGhRepo(opts.ghRepo, opts.ghPublic ?? false);
         // Branch must be pushed (by ensureGhRepo) before protection can apply.
         await ensureBranchProtection(opts.ghRepo);
+        await ensureDependabotAlerts(opts.ghRepo);
         logger.info('Pushing CI secrets', { repo: opts.ghRepo });
         const secrets: Record<string, string> = {
           CLOUDFLARE_API_TOKEN: projectToken.value,

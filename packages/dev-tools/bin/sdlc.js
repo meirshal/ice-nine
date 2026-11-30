@@ -1159,6 +1159,16 @@ function buildBranchProtectionPayload() {
     allow_deletions: false
   };
 }
+async function ensureDependabotAlerts(repo) {
+  const res = await execa6("gh", ["api", "-X", "PUT", `repos/${repo}/vulnerability-alerts`], { reject: false });
+  if (res.exitCode === 0) {
+    logger.success("Dependabot alerts enabled", { repo });
+  } else {
+    logger.warn("Could not enable Dependabot alerts \u2014 turn them on in the repo settings (Security \u2192 Dependabot alerts)", {
+      repo
+    });
+  }
+}
 async function ensureBranchProtection(repo) {
   logger.info("Configuring branch protection on main", { repo });
   const res = await execa6(
@@ -1276,6 +1286,7 @@ function registerBootstrapCommand(program2) {
     if (opts.ghRepo) {
       await ensureGhRepo(opts.ghRepo, opts.ghPublic ?? false);
       await ensureBranchProtection(opts.ghRepo);
+      await ensureDependabotAlerts(opts.ghRepo);
       logger.info("Pushing CI secrets", { repo: opts.ghRepo });
       const secrets = {
         CLOUDFLARE_API_TOKEN: projectToken.value,

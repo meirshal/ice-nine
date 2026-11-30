@@ -449,7 +449,7 @@ Follow up on any PR by commenting `@claude <instruction>` (`claude-pr-comment.ym
 2. Fixes them on a `security/fix-alerts-<date>` branch with the smallest safe upgrade (pnpm overrides where a transitive dependency is the culprit), never crossing a major version just to silence an alert.
 3. Runs `pnpm type-check` and `pnpm test`, then opens a PR with three sections: **Fixed**, **Dismissed** (with the reason), **Needs human review**. It never merges.
 
-The PR gets a preview environment like any other, so a dependency bump is reviewed running. Needs the same GitHub App (plus *Dependabot alerts: read & write*) and `CLAUDE_CODE_OAUTH_TOKEN` as the overnight loop; `LINEAR_API_KEY` is optional (it files a ticket when present).
+The PR gets a preview environment like any other, so a dependency bump is reviewed running. It relies on **Dependabot alerts being on**, which new repos (and copies of this template) start without; `sdlc bootstrap --gh-repo` turns them on. Needs the same GitHub App (plus *Dependabot alerts: read & write*) and `CLAUDE_CODE_OAUTH_TOKEN` as the overnight loop; `LINEAR_API_KEY` is optional (it files a ticket when present).
 
 ## Gotchas the code already encodes (don't re-learn these)
 
